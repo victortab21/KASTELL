@@ -16,7 +16,11 @@ capture_app = typer.Typer(
 )
 data_app = typer.Typer(help="Inspect and delete stored captures.", no_args_is_help=True)
 app.add_typer(capture_app, name="capture")
+classify_app = typer.Typer(
+    help="Label domains with the blocklist and an LLM.", no_args_is_help=True
+)
 app.add_typer(data_app, name="data")
+app.add_typer(classify_app, name="classify")
 
 
 def _db_path(s: Settings) -> Path:
@@ -140,6 +144,61 @@ def data_summary(top: int = typer.Option(10, help="How many domains to list.")) 
     for domain, n in counts.most_common(top):
         flag = f"  ({listed[domain]} on blocklist)" if listed[domain] else ""
         typer.echo(f"  {n:5}  {domain}{flag}")
+
+
+@classify_app.command("run")
+def classify_run(
+    no_llm: bool = typer.Option(False, "--no-llm", help="Only use the cache and the blocklist."),
+) -> None:
+    """Classify every host name seen in the stored queries (cache -> blocklist -> LLM)."""
+    from kastell.classify.blocklist import load_blocklist
+    from kastell.classify.cache import LabelCache
+    from kastell.classify.classifier import classify_domains
+    from kastell.classify.llm_client import LLMClient
+    from kastell.normalize import normalize
+
+    s = load_settings()
+    blocklist = load_blocklist(_blocklist_path(s))
+    records = storage.fetch_records(storage.connect(_db_path(s)))
+    hosts = [q.qname for q in normalize(records, blocklist)]
+
+    use_llm = s.llm_enabled and not no_llm
+    client = LLMClient(s.llm_base_url, s.llm_api_key, s.llm_model) if use_llm else None
+    if use_llm:
+        typer.echo(f"Using LLM {s.llm_model} at {s.llm_base_url}")
+    stats = classify_domains(
+        hosts, LabelCache(_db_path(s)), client, blocklist, model_name=s.llm_model
+    )
+    typer.echo(f"Host names      : {len(set(hosts))}")
+    typer.echo(f"From cache      : {stats.from_cache}")
+    typer.echo(f"From blocklist  : {stats.from_blocklist}")
+    typer.echo(f"From LLM        : {stats.from_llm} ({stats.llm_calls} LLM calls)")
+    if stats.failed:
+        typer.echo(f"Unclassified    : {len(stats.failed)}: {', '.join(stats.failed[:5])}...")
+
+
+@classify_app.command("seed")
+def classify_seed(path: Path = Path("examples/domain_labels.jsonl")) -> None:
+    """Load ready-made labels (JSONL) into the cache, e.g. for the offline demo."""
+    from kastell.classify.cache import LabelCache
+    from kastell.classify.models import DomainLabel
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    labels = [DomainLabel.model_validate_json(line) for line in lines if line.strip()]
+    LabelCache(_db_path(load_settings())).put(labels, source="manual")
+    typer.echo(f"Loaded {len(labels)} labels from {path}.")
+
+
+@classify_app.command("show")
+def classify_show() -> None:
+    """List every cached label."""
+    from kastell.classify.cache import LabelCache
+
+    for label, source in LabelCache(_db_path(load_settings())).all():
+        typer.echo(
+            f"{label.domain:35} {label.category:16} {label.company:22} "
+            f"{label.confidence:.2f}  [{source}]"
+        )
 
 
 if __name__ == "__main__":
