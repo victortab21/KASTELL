@@ -152,6 +152,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("".join(r.to_json() + "\n" for r in records), encoding="utf-8")
     print(f"Wrote {len(records)} records for {len(DEVICES)} devices to {out}")
+    print(f"Load them into the database with:  kastell capture import-jsonl {out}")
 
 
 if __name__ == "__main__":

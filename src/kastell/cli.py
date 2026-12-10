@@ -130,7 +130,8 @@ def data_summary(top: int = typer.Option(10, help="How many domains to list.")) 
     blocklist = load_blocklist(_blocklist_path(s))
     queries = normalize(records, blocklist)
     if not queries:
-        typer.echo("No queries stored yet.")
+        typer.echo("No queries stored yet. To load the synthetic demo data, run:")
+        typer.echo("  kastell capture import-jsonl examples/sample_capture.jsonl")
         raise typer.Exit()
 
     tracked = sum(q.on_blocklist for q in queries)
