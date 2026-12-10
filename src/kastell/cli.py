@@ -107,5 +107,40 @@ def data_purge(yes: bool = typer.Option(False, "--yes", help="Skip the confirmat
     typer.echo(f"Deleted {n} records.")
 
 
+def _blocklist_path(s: Settings) -> Path:
+    """Use the full list if it was downloaded, otherwise the small bundled sample."""
+    full = s.data_dir / "blocklist.txt"
+    return full if full.exists() else Path("examples/blocklist_sample.txt")
+
+
+@data_app.command("summary")
+def data_summary(top: int = typer.Option(10, help="How many domains to list.")) -> None:
+    """Normalise stored queries: drop noise, group by domain, flag known trackers."""
+    from collections import Counter
+
+    from kastell.classify.blocklist import load_blocklist
+    from kastell.normalize import normalize
+
+    s = load_settings()
+    records = storage.fetch_records(storage.connect(_db_path(s)))
+    blocklist = load_blocklist(_blocklist_path(s))
+    queries = normalize(records, blocklist)
+    if not queries:
+        typer.echo("No queries stored yet.")
+        raise typer.Exit()
+
+    tracked = sum(q.on_blocklist for q in queries)
+    typer.echo(f"Queries        : {len(records)} ({len(records) - len(queries)} noise dropped)")
+    typer.echo(f"Domains        : {len({q.domain for q in queries})} registrable domains")
+    typer.echo(f"Ads / tracking : {tracked / len(queries):.0%} of queries (blocklist)")
+    typer.echo(f"\nTop {top} domains:")
+    counts = Counter(q.domain for q in queries)
+    # A domain can mix both: tiktok.com (app) and ads.tiktok.com (ads) share "tiktok.com".
+    listed = Counter(q.domain for q in queries if q.on_blocklist)
+    for domain, n in counts.most_common(top):
+        flag = f"  ({listed[domain]} on blocklist)" if listed[domain] else ""
+        typer.echo(f"  {n:5}  {domain}{flag}")
+
+
 if __name__ == "__main__":
     app()
