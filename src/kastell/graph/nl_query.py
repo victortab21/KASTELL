@@ -48,7 +48,7 @@ names like "www.youtube.com", companies are names like "Google", categories are 
 {categories}"""
 
 
-def _device_labels(graph: Graph) -> list[str]:
+def device_labels(graph: Graph) -> list[str]:
     rows = sparql.run(graph, "SELECT DISTINCT ?d WHERE { ?x a ks:Device ; rdfs:label ?d }")
     return sorted(r["d"] for r in rows)
 
@@ -58,7 +58,7 @@ def sparql_prompt(graph: Graph) -> str:
     return (
         "You translate questions about a home network into SPARQL 1.1 for rdflib.\n"
         + ONTOLOGY.format(categories=", ".join(CATEGORIES))
-        + f"\nDevices in this graph: {', '.join(_device_labels(graph))}."
+        + f"\nDevices in this graph: {', '.join(device_labels(graph))}."
         " Map descriptions to them (\"smart TV\" -> the one containing 'tv').\n"
         "Write ONE read-only SELECT or ASK query. Prefixes ks:, rdfs: and xsd: are"
         ' already declared. Answer with JSON: {"sparql": "..."}.\n\nExamples:\n' + examples

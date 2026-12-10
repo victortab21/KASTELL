@@ -439,8 +439,51 @@ def report(
     queries = normalize(records, load_blocklist(_blocklist_path(s)))
     labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
     client = _llm_client(s) if s.llm_enabled and not no_llm else None
-    build_report(queries, labels, out, client)
+    investigation = _load_investigation(s)
+    build_report(queries, labels, out, client, investigation)
     typer.echo(f"Report written to {out}")
+    if investigation is None:
+        typer.echo("Tip: run `kastell informe` to add an LLM analysis of the whole graph.")
+
+
+def _investigation_path(s: Settings) -> Path:
+    return s.data_dir / "informe.json"
+
+
+def _load_investigation(s: Settings) -> dict | None:
+    import json
+
+    path = _investigation_path(s)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+@app.command()
+def informe(
+    steps: int = typer.Option(6, help="How many SPARQL queries the analyst may run."),
+    out: Path = Path("data/report.html"),
+) -> None:
+    """Let the LLM explore the whole graph, then write its findings into the report."""
+    import json
+
+    from kastell.graph.analyst import investigate
+
+    s = load_settings()
+    if not s.llm_enabled:
+        typer.echo("LLM_ENABLED is false: the analyst needs an LLM.")
+        raise typer.Exit(code=1)
+    typer.echo(f"Analyst: {s.llm_model}. This can take a few minutes...")
+    try:
+        inv = investigate(_load_graph(s), _llm_client(s), max_steps=steps, log=typer.echo)
+    except LLMError as err:
+        _llm_failed(err)
+    data = {"model": s.llm_model, "findings": inv.findings.model_dump(), "steps": inv.steps}
+    path = _investigation_path(s)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    typer.echo(f"Findings saved to {path}")
+    for finding in inv.findings.key_findings:
+        typer.echo(f"  - {finding}")
+    report(out=out, no_llm=False)
 
 
 if __name__ == "__main__":
