@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KASTELL report</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #191919;
+         max-width: 980px; margin: 2rem auto; padding: 0 1rem; line-height: 1.45; }
+  h1 { margin-bottom: 0.2rem; }
+  .sub { color: #666; margin-top: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.5rem 0; }
+  .tile { border: 1px solid #e5e5e5; border-radius: 8px; padding: 0.8rem 1rem; }
+  .tile .n { font-size: 1.8rem; font-weight: 600; }
+  .tile .l { color: #666; font-size: 0.85rem; }
+  section.device { border-top: 1px solid #e5e5e5; padding-top: 1rem; margin-top: 2rem; }
+  .summary { background: #f6f8fb; border-left: 3px solid #257de0; padding: 0.6rem 0.9rem; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+  .cols3 h3 { font-size: 0.95rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 0.25rem 0.4rem; border-bottom: 1px solid #eee; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  img { max-width: 100%; }
+  .note { color: #666; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<h1>KASTELL report</h1>
+<p class="sub">$period &middot; generated $generated &middot; summaries: $summary_source</p>
+
+<div class="tiles">
+  <div class="tile"><div class="n">$queries</div><div class="l">DNS queries (noise removed)</div></div>
+  <div class="tile"><div class="n">$domains</div><div class="l">distinct domains</div></div>
+  <div class="tile"><div class="n">$devices</div><div class="l">devices</div></div>
+  <div class="tile"><div class="n">$tracking</div><div class="l">to ads &amp; tracking</div></div>
+  <!-- TODO(victor): add a 5th tile "companies contacted":
+       1. copy one tile line above and put a new placeholder, a dollar sign + companies, as the number;
+       2. in report/build.py, add companies=... to the .substitute(...) call
+          (hint: len() of the set of companies across stats.devices);
+       3. change repeat(4, 1fr) to repeat(5, 1fr) in .tiles, run `kastell report --no-llm`
+          and open data/report.html. -->
+</div>
+
+<h2>Who receives data?</h2>
+<p class="note">Advertising and analytics destinations per device. * = owner unknown: the
+domain was flagged by the public tracker blocklist only.</p>
+$receivers
+
+$device_sections
+
+<p class="note">Only domain names are analysed: traffic is encrypted (HTTPS), so no content
+is visible. Devices are pseudonyms; no IP or MAC address is stored.</p>
+</body>
+</html>
