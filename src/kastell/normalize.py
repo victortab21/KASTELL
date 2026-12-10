@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import tldextract
 
-from kastell.storage import DnsRecord
+from kastell.storage import DnsRecord, clean_qname
 
 # suffix_list_urls=() -> use the copy of the Public Suffix List bundled with tldextract
 # instead of downloading it: works offline and gives the same result every run.
@@ -55,7 +55,8 @@ def is_noise(qname: str) -> bool:
 @dataclass
 class NormalizedQuery:
     record: DnsRecord
-    domain: str  # registrable domain
+    qname: str  # cleaned host name, e.g. "i.ytimg.com" (what the LLM classifies)
+    domain: str  # registrable domain, e.g. "ytimg.com" (used to group)
     on_blocklist: bool
 
 
@@ -64,7 +65,9 @@ def normalize(records: list[DnsRecord], blocklist: set[str]) -> list[NormalizedQ
     from kastell.classify.blocklist import is_listed  # local import avoids a cycle
 
     return [
-        NormalizedQuery(r, registrable_domain(r.qname), is_listed(r.qname, blocklist))
+        NormalizedQuery(
+            r, clean_qname(r.qname), registrable_domain(r.qname), is_listed(r.qname, blocklist)
+        )
         for r in records
         if not is_noise(r.qname)
     ]
