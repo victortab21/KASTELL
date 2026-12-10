@@ -8,6 +8,10 @@ package: it is one HTTP call, and it is easy to fake in tests.
 import httpx
 
 
+class LLMError(RuntimeError):
+    """The LLM server answered with an error. The message includes its explanation."""
+
+
 class LLMClient:
     def __init__(
         self,
@@ -38,7 +42,12 @@ class LLMClient:
                 "response_format": self._response_format(),
             },
         )
-        response.raise_for_status()
+        if response.is_error:
+            # Providers explain the problem in the body ("model not found", "invalid key"...).
+            raise LLMError(
+                f"{response.status_code} from {response.request.url} "
+                f"(model {self.model!r}): {response.text[:500]}"
+            )
         return response.json()["choices"][0]["message"]["content"]
 
     def _response_format(self) -> dict:

@@ -133,3 +133,24 @@ def test_json_schema_mode_sends_the_category_list():
     category = fmt["json_schema"]["schema"]["$defs"]["DomainLabel"]["properties"]["category"]
     assert "ads_tracking" in category["enum"]
     assert seen["body"]["max_tokens"] == 1234
+
+
+def test_http_error_shows_the_provider_explanation():
+    import pytest
+
+    from kastell.classify.llm_client import LLMError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "model qwen2.5:7b not found"}})
+
+    client = LLMClient(
+        "https://llm.test/v1",
+        "k",
+        "qwen2.5:7b",
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(LLMError) as err:
+        client.chat([{"role": "user", "content": "hi"}])
+    assert "404" in str(err.value)
+    assert "not found" in str(err.value)
+    assert "qwen2.5:7b" in str(err.value)

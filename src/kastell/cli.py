@@ -5,6 +5,7 @@ from pathlib import Path
 import typer
 
 from kastell import __version__, storage
+from kastell.classify.llm_client import LLMError
 from kastell.config import Settings, load_settings, mask_secret
 
 app = typer.Typer(
@@ -127,6 +128,12 @@ def _llm_client(s: Settings):
     )
 
 
+def _llm_failed(err: Exception) -> None:
+    typer.echo(f"LLM error: {err}", err=True)
+    typer.echo("Check LLM_BASE_URL, LLM_MODEL and LLM_API_KEY with `kastell config`.", err=True)
+    raise typer.Exit(code=1)
+
+
 def _blocklist_path(s: Settings) -> Path:
     """Use the full list if it was downloaded, otherwise the small bundled sample."""
     full = s.data_dir / "blocklist.txt"
@@ -182,14 +189,17 @@ def classify_run(
     client = _llm_client(s) if use_llm else None
     if use_llm:
         typer.echo(f"Using LLM {s.llm_model} at {s.llm_base_url}")
-    stats = classify_domains(
-        hosts,
-        LabelCache(_db_path(s)),
-        client,
-        blocklist,
-        batch_size=s.llm_batch_size,
-        model_name=s.llm_model,
-    )
+    try:
+        stats = classify_domains(
+            hosts,
+            LabelCache(_db_path(s)),
+            client,
+            blocklist,
+            batch_size=s.llm_batch_size,
+            model_name=s.llm_model,
+        )
+    except LLMError as err:
+        _llm_failed(err)
     typer.echo(f"Host names      : {len(set(hosts))}")
     typer.echo(f"From cache      : {stats.from_cache}")
     typer.echo(f"From blocklist  : {stats.from_blocklist}")
