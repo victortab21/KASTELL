@@ -17,6 +17,9 @@ class Settings:
     llm_api_key: str
     llm_model: str
     llm_enabled: bool
+    llm_json_mode: str  # "json_object" (most servers) or "json_schema" (llama.cpp grammar)
+    llm_max_tokens: int
+    llm_batch_size: int
     hmac_key: str
     retention_days: int
     upstream_dns: str
@@ -42,6 +45,9 @@ def load_settings(env_file: str | Path | None = ".env") -> Settings:
         llm_api_key=env.get("LLM_API_KEY", ""),
         llm_model=env.get("LLM_MODEL", "qwen2.5:7b"),
         llm_enabled=_parse_bool(env.get("LLM_ENABLED", "true")),
+        llm_json_mode=env.get("LLM_JSON_MODE", "json_object"),
+        llm_max_tokens=int(env.get("LLM_MAX_TOKENS", "4096")),
+        llm_batch_size=int(env.get("LLM_BATCH_SIZE", "50")),
         hmac_key=env.get("KASTELL_HMAC_KEY", ""),
         retention_days=int(env.get("KASTELL_RETENTION_DAYS", "7")),
         upstream_dns=env.get("KASTELL_UPSTREAM_DNS", "1.1.1.1"),
