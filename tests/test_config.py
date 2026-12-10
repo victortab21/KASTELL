@@ -1,5 +1,3 @@
-import pytest
-
 from kastell.config import load_settings, mask_secret
 
 
@@ -21,7 +19,6 @@ def test_environment_overrides_defaults(monkeypatch):
     assert s.retention_days == 3
 
 
-@pytest.mark.skip(reason="TODO(victor): implement mask_secret, then delete this line")
 def test_mask_secret():
     assert mask_secret("") == "(not set)"
     assert mask_secret("short") == "****"
