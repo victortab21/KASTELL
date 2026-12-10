@@ -57,6 +57,8 @@ def mask_secret(value: str) -> str:
       * 8 characters or fewer   -> "****" (too short to reveal any part of it)
       * otherwise               -> first 4 chars + "…" + last 4 chars
     """
-    # TODO(victor): implement the three rules above, then remove the
-    # `@pytest.mark.skip` from `test_mask_secret` in tests/test_config.py.
-    raise NotImplementedError
+    if not value:
+        return "(not set)"
+    if len(value) <= 8:
+        return "****"
+    return f"{value[:4]}…{value[-4:]}"
