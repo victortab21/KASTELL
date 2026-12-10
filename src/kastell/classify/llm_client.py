@@ -6,6 +6,7 @@ package: it is one HTTP call, and it is easy to fake in tests.
 """
 
 import httpx
+from pydantic import BaseModel
 
 
 class LLMError(RuntimeError):
@@ -29,7 +30,7 @@ class LLMClient:
         self.http = http or httpx.Client(timeout=600)  # big local models can be slow
         self.headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
-    def chat(self, messages: list[dict]) -> str:
+    def chat(self, messages: list[dict], schema: type[BaseModel] | None = None) -> str:
         """Send the conversation, return the assistant's text."""
         response = self.http.post(
             f"{self.base_url}/chat/completions",
@@ -39,7 +40,7 @@ class LLMClient:
                 "messages": messages,
                 "temperature": 0,  # same input -> (almost) same output: reproducible labels
                 "max_tokens": self.max_tokens,
-                "response_format": self._response_format(),
+                "response_format": self._response_format(schema),
             },
         )
         if response.is_error:
@@ -50,7 +51,7 @@ class LLMClient:
             )
         return response.json()["choices"][0]["message"]["content"]
 
-    def _response_format(self) -> dict:
+    def _response_format(self, schema: type[BaseModel] | None) -> dict:
         """How we ask for JSON.
 
         json_object: "answer with any valid JSON" (OpenAI, Groq, Gemini, Ollama).
@@ -58,11 +59,9 @@ class LLMClient:
         into a grammar, so the model *cannot* produce invalid JSON or a category outside
         the list. Format errors disappear; only content errors are left to measure.
         """
-        if self.json_mode == "json_schema":
-            from kastell.classify.models import LabelBatch
-
+        if self.json_mode == "json_schema" and schema is not None:
             return {
                 "type": "json_schema",
-                "json_schema": {"name": "labels", "schema": LabelBatch.model_json_schema()},
+                "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
             }
         return {"type": "json_object"}

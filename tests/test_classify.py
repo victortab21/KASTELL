@@ -26,7 +26,7 @@ class FakeLLM:
         self.answers = list(answers)
         self.calls = []
 
-    def chat(self, messages):
+    def chat(self, messages, schema=None):
         self.calls.append(list(messages))
         return self.answers.pop(0)
 
@@ -127,7 +127,9 @@ def test_json_schema_mode_sends_the_category_list():
         json_mode="json_schema",
         max_tokens=1234,
     )
-    client.chat([{"role": "user", "content": "hi"}])
+    from kastell.classify.models import LabelBatch
+
+    client.chat([{"role": "user", "content": "hi"}], schema=LabelBatch)
     fmt = seen["body"]["response_format"]
     assert fmt["type"] == "json_schema"
     category = fmt["json_schema"]["schema"]["$defs"]["DomainLabel"]["properties"]["category"]
