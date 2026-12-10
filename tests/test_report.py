@@ -76,3 +76,15 @@ def test_report_uses_llm_summary_and_survives_llm_errors(tmp_path):
     broken = FakeLLM(RuntimeError("server down"))
     page = build_report(queries(), LABELS, tmp_path / "b.html", broken).read_text(encoding="utf-8")
     assert "dev-a mostly used" in page  # fell back to the template summary
+
+
+def test_device_names_from_local_file(tmp_path):
+    from kastell.report.build import load_device_names
+
+    f = tmp_path / "devices.toml"
+    f.write_text('[names]\n"dev-a" = "Smart TV"\n', encoding="utf-8")
+    names = load_device_names(f)
+    assert names == {"dev-a": "Smart TV"}
+    assert load_device_names(tmp_path / "missing.toml") == {}
+    page = build_report(queries(), LABELS, tmp_path / "r.html", device_names=names)
+    assert "Smart TV (dev-a)" in page.read_text(encoding="utf-8")

@@ -427,7 +427,7 @@ def report(
     from kastell.classify.blocklist import load_blocklist
     from kastell.classify.cache import LabelCache
     from kastell.normalize import normalize
-    from kastell.report.build import build_report
+    from kastell.report.build import build_report, load_device_names
 
     s = load_settings()
     records = storage.fetch_records(storage.connect(_db_path(s)))
@@ -440,7 +440,7 @@ def report(
     labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
     client = _llm_client(s) if s.llm_enabled and not no_llm else None
     investigation = _load_investigation(s)
-    build_report(queries, labels, out, client, investigation)
+    build_report(queries, labels, out, client, investigation, load_device_names())
     typer.echo(f"Report written to {out}")
     if investigation is None:
         typer.echo("Tip: run `kastell informe` to add an LLM analysis of the whole graph.")
@@ -484,6 +484,34 @@ def informe(
     for finding in inv.findings.key_findings:
         typer.echo(f"  - {finding}")
     report(out=out, no_llm=False)
+
+
+@app.command()
+def demo(out_dir: Path = Path("data/demo")) -> None:
+    """Run the whole pipeline on the synthetic dataset: offline, no LLM, one command."""
+    import os
+
+    # The demo uses its own folder and never calls an LLM, so it cannot touch real data
+    # or send anything over the network.
+    os.environ["KASTELL_DATA_DIR"] = str(out_dir)
+    os.environ["LLM_ENABLED"] = "false"
+    s = load_settings()
+    if _db_path(s).exists():
+        _db_path(s).unlink()  # start from scratch every time
+
+    typer.echo("1/5 Loading the synthetic capture...")
+    capture_import_jsonl(Path("examples/sample_capture.jsonl"))
+    typer.echo("2/5 Normalising and summarising...")
+    data_summary(top=5)
+    typer.echo("3/5 Classifying (seed labels + tracker blocklist, no LLM)...")
+    classify_seed(Path("examples/domain_labels.jsonl"))
+    classify_run(no_llm=True)
+    typer.echo("4/5 Building the knowledge graph...")
+    graph_build(out=out_dir / "graph.ttl")
+    graph_query(sparql="", example="trackers_per_device", list_examples=False)
+    typer.echo("5/5 Writing the report...")
+    report(out=out_dir / "report.html", no_llm=True)
+    typer.echo(f"\nDone. Open {out_dir / 'report.html'} in your browser.")
 
 
 if __name__ == "__main__":
