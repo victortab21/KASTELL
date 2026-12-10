@@ -21,6 +21,10 @@ classify_app = typer.Typer(
 )
 app.add_typer(data_app, name="data")
 app.add_typer(classify_app, name="classify")
+eval_app = typer.Typer(
+    help="Measure classification quality against hand labels.", no_args_is_help=True
+)
+app.add_typer(eval_app, name="eval")
 
 
 def _db_path(s: Settings) -> Path:
@@ -200,6 +204,78 @@ def classify_show() -> None:
             f"{label.domain:35} {label.category:16} {label.company:22} "
             f"{label.confidence:.2f}  [{source}]"
         )
+
+
+@eval_app.command("run")
+def eval_run(
+    labels_path: Path = typer.Option("eval/labels.csv", "--labels"),
+    no_llm: bool = typer.Option(False, "--no-llm", help="Only evaluate the blocklist."),
+    save: bool = typer.Option(False, "--save", help="Append the rows to eval/results.md."),
+) -> None:
+    """Compare the blocklist and the LLM against eval/labels.csv."""
+    import re
+
+    from kastell import evaluate
+    from kastell.classify.blocklist import is_listed, load_blocklist
+    from kastell.classify.cache import LabelCache
+    from kastell.classify.classifier import classify_domains
+    from kastell.classify.llm_client import LLMClient
+
+    s = load_settings()
+    gold = evaluate.load_labels(labels_path)
+    if not gold:
+        typer.echo(f"No labels yet: fill in the 'category' column of {labels_path}.")
+        raise typer.Exit(code=1)
+    blocklist_file = _blocklist_path(s)
+    if blocklist_file.name == "blocklist_sample.txt":
+        typer.echo("Warning: using the small sample blocklist. Run scripts/fetch_blocklist.py.")
+    blocklist = load_blocklist(blocklist_file)
+
+    listed = {d for d in gold if is_listed(d, blocklist)}
+    rows = [
+        evaluate.results_row(
+            "Blocklist only", len(gold), None, evaluate.tracker_detection(listed, gold)
+        )
+    ]
+
+    if s.llm_enabled and not no_llm:
+        # One cache per model, so comparing two models never mixes their answers.
+        safe_model = re.sub(r"[^A-Za-z0-9._-]", "_", s.llm_model)
+        cache = LabelCache(s.data_dir / f"eval-{safe_model}.sqlite")
+        client = LLMClient(s.llm_base_url, s.llm_api_key, s.llm_model)
+        stats = classify_domains(
+            list(gold), cache, client, blocklist, blocklist_shortcut=False, model_name=s.llm_model
+        )
+        typer.echo(f"LLM calls: {stats.llm_calls}, unclassified: {len(stats.failed)}")
+        llm = {lb.domain: lb.category for lb, _ in cache.all()}
+        llm_flags = {d for d, c in llm.items() if c == evaluate.TRACKING}
+        rows.append(
+            evaluate.results_row(
+                f"LLM ({s.llm_model})",
+                len(gold),
+                evaluate.accuracy(llm, gold),
+                evaluate.tracker_detection(llm_flags, gold),
+            )
+        )
+        # The real pipeline: blocklist hits are trackers, the LLM decides the rest.
+        combined = {d: (evaluate.TRACKING if d in listed else llm.get(d, "")) for d in gold}
+        combined_flags = {d for d, c in combined.items() if c == evaluate.TRACKING}
+        rows.append(
+            evaluate.results_row(
+                f"Blocklist + LLM ({s.llm_model})",
+                len(gold),
+                evaluate.accuracy(combined, gold),
+                evaluate.tracker_detection(combined_flags, gold),
+            )
+        )
+
+    typer.echo(evaluate.TABLE_HEADER)
+    for row in rows:
+        typer.echo(row)
+    if save:
+        with open("eval/results.md", "a", encoding="utf-8") as f:
+            f.write("\n".join(rows) + "\n")
+        typer.echo("Rows appended to eval/results.md")
 
 
 if __name__ == "__main__":
