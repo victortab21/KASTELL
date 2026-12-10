@@ -110,3 +110,26 @@ def test_http_client_sends_openai_compatible_request():
     assert seen["auth"] == "Bearer secret"
     assert seen["body"]["model"] == "qwen2.5:7b"
     assert seen["body"]["temperature"] == 0
+
+
+def test_json_schema_mode_sends_the_category_list():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    client = LLMClient(
+        "http://localhost:8080/v1",
+        "",
+        "qwen3.6-27b-Q4_K_M",
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        json_mode="json_schema",
+        max_tokens=1234,
+    )
+    client.chat([{"role": "user", "content": "hi"}])
+    fmt = seen["body"]["response_format"]
+    assert fmt["type"] == "json_schema"
+    category = fmt["json_schema"]["schema"]["$defs"]["DomainLabel"]["properties"]["category"]
+    assert "ads_tracking" in category["enum"]
+    assert seen["body"]["max_tokens"] == 1234

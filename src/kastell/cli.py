@@ -115,6 +115,18 @@ def data_purge(yes: bool = typer.Option(False, "--yes", help="Skip the confirmat
     typer.echo(f"Deleted {n} records.")
 
 
+def _llm_client(s: Settings):
+    from kastell.classify.llm_client import LLMClient
+
+    return LLMClient(
+        s.llm_base_url,
+        s.llm_api_key,
+        s.llm_model,
+        json_mode=s.llm_json_mode,
+        max_tokens=s.llm_max_tokens,
+    )
+
+
 def _blocklist_path(s: Settings) -> Path:
     """Use the full list if it was downloaded, otherwise the small bundled sample."""
     full = s.data_dir / "blocklist.txt"
@@ -159,7 +171,6 @@ def classify_run(
     from kastell.classify.blocklist import load_blocklist
     from kastell.classify.cache import LabelCache
     from kastell.classify.classifier import classify_domains
-    from kastell.classify.llm_client import LLMClient
     from kastell.normalize import normalize
 
     s = load_settings()
@@ -168,11 +179,16 @@ def classify_run(
     hosts = [q.qname for q in normalize(records, blocklist)]
 
     use_llm = s.llm_enabled and not no_llm
-    client = LLMClient(s.llm_base_url, s.llm_api_key, s.llm_model) if use_llm else None
+    client = _llm_client(s) if use_llm else None
     if use_llm:
         typer.echo(f"Using LLM {s.llm_model} at {s.llm_base_url}")
     stats = classify_domains(
-        hosts, LabelCache(_db_path(s)), client, blocklist, model_name=s.llm_model
+        hosts,
+        LabelCache(_db_path(s)),
+        client,
+        blocklist,
+        batch_size=s.llm_batch_size,
+        model_name=s.llm_model,
     )
     typer.echo(f"Host names      : {len(set(hosts))}")
     typer.echo(f"From cache      : {stats.from_cache}")
@@ -192,6 +208,23 @@ def classify_seed(path: Path = Path("examples/domain_labels.jsonl")) -> None:
     labels = [DomainLabel.model_validate_json(line) for line in lines if line.strip()]
     LabelCache(_db_path(load_settings())).put(labels, source="manual")
     typer.echo(f"Loaded {len(labels)} labels from {path}.")
+
+
+@classify_app.command("export")
+def classify_export(
+    path: Path = Path("labels_export.jsonl"),
+    only_llm: bool = typer.Option(True, help="Export only labels that came from the LLM."),
+) -> None:
+    """Write cached labels to JSONL, e.g. to bring server results back to the laptop."""
+    from kastell.classify.cache import LabelCache
+
+    rows = [
+        lb.model_dump_json()
+        for lb, source in LabelCache(_db_path(load_settings())).all()
+        if source == "llm" or not only_llm
+    ]
+    path.write_text("".join(r + "\n" for r in rows), encoding="utf-8")
+    typer.echo(f"Wrote {len(rows)} labels to {path}.")
 
 
 @classify_app.command("show")
@@ -219,7 +252,6 @@ def eval_run(
     from kastell.classify.blocklist import is_listed, load_blocklist
     from kastell.classify.cache import LabelCache
     from kastell.classify.classifier import classify_domains
-    from kastell.classify.llm_client import LLMClient
 
     s = load_settings()
     gold = evaluate.load_labels(labels_path)
@@ -242,7 +274,7 @@ def eval_run(
         # One cache per model, so comparing two models never mixes their answers.
         safe_model = re.sub(r"[^A-Za-z0-9._-]", "_", s.llm_model)
         cache = LabelCache(s.data_dir / f"eval-{safe_model}.sqlite")
-        client = LLMClient(s.llm_base_url, s.llm_api_key, s.llm_model)
+        client = _llm_client(s)
         stats = classify_domains(
             list(gold), cache, client, blocklist, blocklist_shortcut=False, model_name=s.llm_model
         )
