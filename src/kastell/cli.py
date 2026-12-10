@@ -22,6 +22,8 @@ classify_app = typer.Typer(
 )
 app.add_typer(data_app, name="data")
 app.add_typer(classify_app, name="classify")
+graph_app = typer.Typer(help="Build and query the RDF knowledge graph.", no_args_is_help=True)
+app.add_typer(graph_app, name="graph")
 eval_app = typer.Typer(
     help="Measure classification quality against hand labels.", no_args_is_help=True
 )
@@ -318,6 +320,58 @@ def eval_run(
         with open("eval/results.md", "a", encoding="utf-8") as f:
             f.write("\n".join(rows) + "\n")
         typer.echo("Rows appended to eval/results.md")
+
+
+def _load_graph(s: Settings):
+    """Stored queries + cached labels -> RDF graph."""
+    from kastell.classify.blocklist import load_blocklist
+    from kastell.classify.cache import LabelCache
+    from kastell.graph.build import build_graph
+    from kastell.normalize import normalize
+
+    records = storage.fetch_records(storage.connect(_db_path(s)))
+    queries = normalize(records, load_blocklist(_blocklist_path(s)))
+    labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
+    return build_graph(queries, labels)
+
+
+@graph_app.command("build")
+def graph_build(out: Path = Path("data/graph.ttl")) -> None:
+    """Build the graph and save it as Turtle (.ttl)."""
+    g = _load_graph(load_settings())
+    out.parent.mkdir(parents=True, exist_ok=True)
+    g.serialize(destination=out, format="turtle")
+    typer.echo(f"Wrote {len(g)} triples to {out}")
+
+
+@graph_app.command("query")
+def graph_query(
+    sparql: str = typer.Argument("", help="A SPARQL SELECT/ASK query."),
+    example: str = typer.Option("", help="Run a named example instead (see --list)."),
+    list_examples: bool = typer.Option(False, "--list", help="List the example queries."),
+) -> None:
+    """Run a read-only SPARQL query on the graph."""
+    from kastell.graph import sparql as sp
+    from kastell.graph.examples import EXAMPLES
+
+    if list_examples:
+        for name in EXAMPLES:
+            typer.echo(name)
+        return
+    query = EXAMPLES[example] if example else sparql
+    if not query:
+        typer.echo("Give a query or --example NAME (see --list).")
+        raise typer.Exit(code=1)
+    try:
+        result = sp.run(_load_graph(load_settings()), query)
+    except sp.UnsafeQuery as err:
+        typer.echo(f"Refused: {err}")
+        raise typer.Exit(code=1) from err
+    if isinstance(result, bool):
+        typer.echo(result)
+        return
+    for row in result:
+        typer.echo("  ".join(f"{k}={v}" for k, v in row.items()))
 
 
 if __name__ == "__main__":
