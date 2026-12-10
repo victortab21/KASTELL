@@ -1,26 +1,14 @@
 """Graph tests run on the bundled synthetic dataset and seed labels: fully offline."""
 
-from pathlib import Path
-
 import pytest
 
-from kastell.classify.blocklist import load_blocklist
-from kastell.classify.models import DomainLabel
 from kastell.graph import sparql
-from kastell.graph.build import build_graph
 from kastell.graph.examples import EXAMPLES
-from kastell.normalize import normalize
-from kastell.storage import DnsRecord
 
 
 @pytest.fixture(scope="module")
-def graph():
-    lines = Path("examples/sample_capture.jsonl").read_text(encoding="utf-8").splitlines()
-    records = [DnsRecord.from_json(line) for line in lines]
-    queries = normalize(records, load_blocklist("examples/blocklist_sample.txt"))
-    seed = Path("examples/domain_labels.jsonl").read_text(encoding="utf-8").splitlines()
-    labels = {lb.domain: lb for lb in (DomainLabel.model_validate_json(x) for x in seed)}
-    return build_graph(queries, labels)
+def graph(synthetic_graph):
+    return synthetic_graph
 
 
 def test_every_example_runs(graph):
