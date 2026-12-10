@@ -22,6 +22,9 @@
   th, td { text-align: left; padding: 0.25rem 0.4rem; border-bottom: 1px solid #eee; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
   img { max-width: 100%; }
+  section.analysis { background: #f6f8fb; border-radius: 8px; padding: 0.5rem 1.2rem 1rem; }
+  .findings li { margin-bottom: 0.3rem; }
+  pre { white-space: pre-wrap; font-size: 0.8rem; background: #fff; padding: 0.4rem; }
   .note { color: #666; font-size: 0.85rem; }
 </style>
 </head>
@@ -41,6 +44,8 @@
        3. change repeat(4, 1fr) to repeat(5, 1fr) in .tiles, run `kastell report --no-llm`
           and open data/report.html. -->
 </div>
+
+$analysis
 
 <h2>Who receives data?</h2>
 <p class="note">Advertising and analytics destinations per device. * = owner unknown: the

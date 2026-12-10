@@ -56,11 +56,41 @@ def _table(rows: list[tuple[str, int]], total: int, header: str) -> str:
     return f"<table><tr><th>{header}</th><th>Queries</th><th>%</th></tr>{body}</table>"
 
 
+def analysis_html(investigation: dict | None) -> str:
+    """The LLM analyst's findings (from `kastell informe`), plus every query it ran."""
+    if not investigation:
+        return ""
+    f = investigation["findings"]
+    parts = [f"<section class='analysis'><h2>{html.escape(f['title'])}</h2>"]
+    parts.append(
+        "<ul class='findings'>"
+        + "".join(f"<li>{html.escape(x)}</li>" for x in f["key_findings"])
+        + "</ul>"
+    )
+    for sec in f["sections"]:
+        parts.append(f"<h3>{html.escape(sec['heading'])}</h3>")
+        parts += [f"<p>{html.escape(p)}</p>" for p in sec["paragraphs"]]
+    steps = "".join(
+        f"<li><b>{html.escape(st['thought'])}</b><pre>{html.escape(st['sparql'])}</pre>"
+        f"<div class='note'>{html.escape(st.get('result') or st.get('error', ''))[:600]}</div>"
+        "</li>"
+        for st in investigation["steps"]
+    )
+    parts.append(
+        f"<details><summary>How the analyst got here: {len(investigation['steps'])}"
+        f" SPARQL queries</summary><ol>{steps}</ol></details>"
+        f"<p class='note'>Written by {html.escape(investigation.get('model', 'an LLM'))}"
+        " from the query results above.</p></section>"
+    )
+    return "".join(parts)
+
+
 def build_report(
     queries: list[NormalizedQuery],
     labels: dict[str, DomainLabel],
     out: Path,
     client=None,
+    investigation: dict | None = None,
 ) -> Path:
     stats = compute(queries, labels)
 
@@ -111,6 +141,7 @@ def build_report(
         tracking=f"{stats.tracking_share:.0%}",
         receivers="<div class='cols3'>" + "".join(receivers) + "</div>",
         device_sections="".join(sections),
+        analysis=analysis_html(investigation),
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
