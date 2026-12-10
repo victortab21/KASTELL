@@ -418,5 +418,30 @@ def ask(
     typer.echo(f"\nAnswer: {out.answer}")
 
 
+@app.command()
+def report(
+    out: Path = Path("data/report.html"),
+    no_llm: bool = typer.Option(False, "--no-llm", help="Template summaries, no LLM."),
+) -> None:
+    """Generate the static HTML report (open it in any browser)."""
+    from kastell.classify.blocklist import load_blocklist
+    from kastell.classify.cache import LabelCache
+    from kastell.normalize import normalize
+    from kastell.report.build import build_report
+
+    s = load_settings()
+    records = storage.fetch_records(storage.connect(_db_path(s)))
+    if not records:
+        typer.echo(
+            "No queries stored yet. Try: kastell capture import-jsonl examples/sample_capture.jsonl"
+        )
+        raise typer.Exit(code=1)
+    queries = normalize(records, load_blocklist(_blocklist_path(s)))
+    labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
+    client = _llm_client(s) if s.llm_enabled and not no_llm else None
+    build_report(queries, labels, out, client)
+    typer.echo(f"Report written to {out}")
+
+
 if __name__ == "__main__":
     app()
