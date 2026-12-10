@@ -374,5 +374,49 @@ def graph_query(
         typer.echo("  ".join(f"{k}={v}" for k, v in row.items()))
 
 
+@app.command()
+def ask(
+    question: str = typer.Argument("", help='E.g. "Which device contacted the most trackers?"'),
+    benchmark: bool = typer.Option(False, help="Score the LLM on the 10 benchmark questions."),
+) -> None:
+    """Ask a question in natural language: the LLM writes SPARQL, KASTELL runs it."""
+    from kastell.graph.nl_query import ask as nl_ask
+    from kastell.graph.nl_questions import QUESTIONS, is_correct
+
+    s = load_settings()
+    if not s.llm_enabled:
+        typer.echo("LLM_ENABLED is false: questions need an LLM.")
+        raise typer.Exit(code=1)
+    graph, client = _load_graph(s), _llm_client(s)
+
+    try:
+        if benchmark:
+            correct = 0
+            for item in QUESTIONS:
+                out = nl_ask(item["question"], graph, client)
+                ok = is_correct(out.result, item["expected"])
+                correct += ok
+                typer.echo(f"[{'OK ' if ok else 'BAD'}] {item['question']}")
+                if not ok:
+                    typer.echo(f"      SPARQL: {' '.join(out.sparql.split())}")
+                    typer.echo(f"      got {out.result!r}, expected {item['expected']!r}")
+            typer.echo(f"\nExecution accuracy: {correct}/{len(QUESTIONS)} ({s.llm_model})")
+            return
+
+        if not question:
+            typer.echo('Give a question, e.g. kastell ask "Which device used most video?"')
+            raise typer.Exit(code=1)
+        out = nl_ask(question, graph, client)
+    except LLMError as err:
+        _llm_failed(err)
+    typer.echo("SPARQL:\n" + out.sparql.strip())
+    if out.error:
+        typer.echo(f"\nError: {out.error}")
+    else:
+        rows = out.result if isinstance(out.result, bool) else out.result[:10]
+        typer.echo(f"\nResult: {rows}")
+    typer.echo(f"\nAnswer: {out.answer}")
+
+
 if __name__ == "__main__":
     app()

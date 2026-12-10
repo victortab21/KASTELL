@@ -48,7 +48,7 @@ def classify_batch(
     labels: list[DomainLabel] = []
     calls = 0
     while pending and calls < max_attempts:
-        answer = client.chat(messages)
+        answer = client.chat(messages, schema=LabelBatch)
         calls += 1
         messages.append({"role": "assistant", "content": answer})
         try:
