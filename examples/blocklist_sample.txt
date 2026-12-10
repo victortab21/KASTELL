@@ -1,0 +1,13 @@
+# Subset of https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts (MIT licence) used by the synthetic demo.
+0.0.0.0 ads.tiktok.com
+0.0.0.0 app-measurement.com
+0.0.0.0 bat.bing.com
+0.0.0.0 doubleclick.net
+0.0.0.0 g.doubleclick.net
+0.0.0.0 google-analytics.com
+0.0.0.0 googleads.g.doubleclick.net
+0.0.0.0 metrics.icloud.com
+0.0.0.0 samsungacr.com
+0.0.0.0 sb.scorecardresearch.com
+0.0.0.0 scorecardresearch.com
+0.0.0.0 www.google-analytics.com
