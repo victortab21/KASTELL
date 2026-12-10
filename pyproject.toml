@@ -19,6 +19,7 @@ dependencies = [
     "httpx>=0.27",
     "pydantic>=2.6",
     "rdflib>=7.0",
+    "matplotlib>=3.8",
 ]
 
 [project.optional-dependencies]
