@@ -1,0 +1,31 @@
+{"domain": "api.github.com", "service": "GitHub", "company": "Microsoft", "category": "work_dev", "confidence": 0.95}
+{"domain": "connect.facebook.net", "service": "Meta Pixel", "company": "Meta", "category": "ads_tracking", "confidence": 0.9}
+{"domain": "discord.com", "service": "Discord", "company": "Discord", "category": "messaging", "confidence": 0.95}
+{"domain": "dl.delivery.mp.microsoft.com", "service": "Windows Update", "company": "Microsoft", "category": "updates", "confidence": 0.9}
+{"domain": "g.whatsapp.net", "service": "WhatsApp", "company": "Meta", "category": "messaging", "confidence": 0.9}
+{"domain": "github.com", "service": "GitHub", "company": "Microsoft", "category": "work_dev", "confidence": 0.95}
+{"domain": "googlevideo.com", "service": "YouTube", "company": "Google", "category": "video_streaming", "confidence": 0.95}
+{"domain": "i.ytimg.com", "service": "YouTube", "company": "Google", "category": "video_streaming", "confidence": 0.9}
+{"domain": "moodle.upm.es", "service": "Moodle UPM", "company": "Universidad Politécnica de Madrid", "category": "work_dev", "confidence": 0.8}
+{"domain": "nflxvideo.net", "service": "Netflix", "company": "Netflix", "category": "video_streaming", "confidence": 0.95}
+{"domain": "osb.samsungqlink.com", "service": "Samsung Smart TV", "company": "Samsung", "category": "updates", "confidence": 0.6}
+{"domain": "outlook.office365.com", "service": "Outlook", "company": "Microsoft", "category": "work_dev", "confidence": 0.9}
+{"domain": "pypi.org", "service": "PyPI", "company": "Python Software Foundation", "category": "work_dev", "confidence": 0.95}
+{"domain": "scontent.cdninstagram.com", "service": "Instagram", "company": "Meta", "category": "social_media", "confidence": 0.9}
+{"domain": "settings-win.data.microsoft.com", "service": "Windows Telemetry", "company": "Microsoft", "category": "os_telemetry", "confidence": 0.85}
+{"domain": "stackoverflow.com", "service": "Stack Overflow", "company": "Stack Exchange", "category": "work_dev", "confidence": 0.95}
+{"domain": "swcdn.apple.com", "service": "Apple Software Update", "company": "Apple", "category": "updates", "confidence": 0.85}
+{"domain": "teams.microsoft.com", "service": "Microsoft Teams", "company": "Microsoft", "category": "work_dev", "confidence": 0.95}
+{"domain": "telegram.org", "service": "Telegram", "company": "Telegram", "category": "messaging", "confidence": 0.95}
+{"domain": "v10.events.data.microsoft.com", "service": "Windows Telemetry", "company": "Microsoft", "category": "os_telemetry", "confidence": 0.9}
+{"domain": "video.twimg.com", "service": "X", "company": "X Corp", "category": "social_media", "confidence": 0.8}
+{"domain": "web.whatsapp.com", "service": "WhatsApp Web", "company": "Meta", "category": "messaging", "confidence": 0.95}
+{"domain": "windowsupdate.com", "service": "Windows Update", "company": "Microsoft", "category": "updates", "confidence": 0.95}
+{"domain": "www.facebook.com", "service": "Facebook", "company": "Meta", "category": "social_media", "confidence": 0.95}
+{"domain": "www.instagram.com", "service": "Instagram", "company": "Meta", "category": "social_media", "confidence": 0.95}
+{"domain": "www.netflix.com", "service": "Netflix", "company": "Netflix", "category": "video_streaming", "confidence": 0.95}
+{"domain": "www.reddit.com", "service": "Reddit", "company": "Reddit", "category": "social_media", "confidence": 0.95}
+{"domain": "www.tiktok.com", "service": "TikTok", "company": "ByteDance", "category": "social_media", "confidence": 0.95}
+{"domain": "www.twitch.tv", "service": "Twitch", "company": "Amazon", "category": "video_streaming", "confidence": 0.95}
+{"domain": "www.youtube.com", "service": "YouTube", "company": "Google", "category": "video_streaming", "confidence": 0.95}
+{"domain": "x.com", "service": "X", "company": "X Corp", "category": "social_media", "confidence": 0.95}
