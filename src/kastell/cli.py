@@ -460,6 +460,9 @@ def _load_investigation(s: Settings) -> dict | None:
 @app.command()
 def informe(
     steps: int = typer.Option(6, help="How many SPARQL queries the analyst may run."),
+    min_steps: int = typer.Option(
+        3, help="Queries the analyst must run before it may stop (capped at --steps)."
+    ),
     out: Path = Path("data/report.html"),
 ) -> None:
     """Let the LLM explore the whole graph, then write its findings into the report."""
@@ -473,7 +476,9 @@ def informe(
         raise typer.Exit(code=1)
     typer.echo(f"Analyst: {s.llm_model}. This can take a few minutes...")
     try:
-        inv = investigate(_load_graph(s), _llm_client(s), max_steps=steps, log=typer.echo)
+        inv = investigate(
+            _load_graph(s), _llm_client(s), max_steps=steps, min_steps=min_steps, log=typer.echo
+        )
     except LLMError as err:
         _llm_failed(err)
     data = {"model": s.llm_model, "findings": inv.findings.model_dump(), "steps": inv.steps}
