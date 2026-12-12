@@ -102,3 +102,12 @@ def test_spanish_summaries_ask_the_llm_for_castellano(tmp_path):
     page = build_report(queries(), LABELS, tmp_path / "es.html", llm, language="es")
     assert "Sobre todo YouTube." in page.read_text(encoding="utf-8")
     assert seen and all("castellano" in s for s in seen)
+
+
+def test_chart_has_a_single_other_entry():
+    from kastell.report.charts import category_colors, chart_series
+
+    colors = category_colors(["infrastructure", "other", "web_browsing"])
+    assert "other" not in colors  # the real category joins the grey group
+    assert chart_series(colors).count("other") == 1
+    assert chart_series({"other": "#257de0", "video": "#f47230"}) == ["video", "other"]

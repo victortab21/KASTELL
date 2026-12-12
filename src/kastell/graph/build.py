@@ -40,7 +40,12 @@ def build_graph(queries: list[NormalizedQuery], labels: dict[str, DomainLabel]) 
         g.add((category, RDFS.label, Literal(name)))
         g.add((category, RDFS.comment, Literal(description)))
 
+    # Only domains that some stored query asked for. The label cache keeps labels from
+    # earlier captures (even after `kastell data purge`), and they must not leak in.
+    queried = {q.qname for q in queries}
     for host, label in labels.items():
+        if host not in queried:
+            continue
         domain, company = uri("domain", host), uri("company", label.company)
         # One service node per (company, service): the LLM often gives generic names like
         # "Reverse DNS" to many ISPs. A shared node would be owned by all of them, and each
