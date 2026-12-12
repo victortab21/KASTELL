@@ -424,6 +424,7 @@ def ask(
 def report(
     out: Path = Path("data/report.html"),
     no_llm: bool = typer.Option(False, "--no-llm", help="Template summaries, no LLM."),
+    es: bool = typer.Option(False, "--es", help="LLM summaries in Spanish (castellano)."),
 ) -> None:
     """Generate the static HTML report (open it in any browser)."""
     from kastell.classify.blocklist import load_blocklist
@@ -442,7 +443,15 @@ def report(
     labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
     client = _llm_client(s) if s.llm_enabled and not no_llm else None
     investigation = _load_investigation(s)
-    build_report(queries, labels, out, client, investigation, load_device_names())
+    build_report(
+        queries,
+        labels,
+        out,
+        client,
+        investigation,
+        load_device_names(),
+        language="es" if es else "en",
+    )
     typer.echo(f"Report written to {out}")
     if investigation is None:
         typer.echo("Tip: run `kastell informe` to add an LLM analysis of the whole graph.")
@@ -465,6 +474,7 @@ def informe(
     min_steps: int = typer.Option(
         3, help="Queries the analyst must run before it may stop (capped at --steps)."
     ),
+    es: bool = typer.Option(False, "--es", help="Write the report in Spanish (castellano)."),
     out: Path = Path("data/report.html"),
 ) -> None:
     """Let the LLM explore the whole graph, then write its findings into the report."""
@@ -479,7 +489,12 @@ def informe(
     typer.echo(f"Analyst: {s.llm_model}. This can take a few minutes...")
     try:
         inv = investigate(
-            _load_graph(s), _llm_client(s), max_steps=steps, min_steps=min_steps, log=typer.echo
+            _load_graph(s),
+            _llm_client(s),
+            max_steps=steps,
+            min_steps=min_steps,
+            log=typer.echo,
+            language="es" if es else "en",
         )
     except LLMError as err:
         _llm_failed(err)
@@ -490,7 +505,7 @@ def informe(
     typer.echo(f"Findings saved to {path}")
     for finding in inv.findings.key_findings:
         typer.echo(f"  - {finding}")
-    report(out=out, no_llm=False)
+    report(out=out, no_llm=False, es=es)
 
 
 @app.command()
