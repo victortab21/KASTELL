@@ -15,9 +15,9 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 """
 
 _FORBIDDEN = re.compile(
-    r"\b(INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|COPY|MOVE|ADD|SERVICE)\b", re.IGNORECASE
+    r"(?<![:?$])\b(INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|COPY|MOVE|ADD|SERVICE)\b",
+    re.IGNORECASE,
 )
-
 
 class UnsafeQuery(ValueError):
     pass
@@ -26,6 +26,9 @@ class UnsafeQuery(ValueError):
 def check_read_only(query: str) -> None:
     """Raise UnsafeQuery unless the query is a single SELECT or ASK."""
     body = re.sub(r"(?im)^\s*(PREFIX|BASE)\b[^\n]*$", "", query)  # ignore prefix lines
+    # Blank out string literals and IRIs first: both can contain '#', which would
+    # otherwise be read as the start of a comment and hide the rest of the line.
+    body = re.sub(r'"[^"\n]*"|<[^<>\s]*>', " ", body)
     body = re.sub(r"#[^\n]*", "", body).strip()  # ignore comments
     if not re.match(r"(?i)^(SELECT|ASK)\b", body):
         raise UnsafeQuery("Only SELECT and ASK queries are allowed.")

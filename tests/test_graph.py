@@ -56,3 +56,15 @@ def test_tv_companies(graph):
     companies = {r["company"] for r in rows}
     assert {"Netflix", "Google", "Samsung"} <= companies
     assert len(rows) == len(companies)  # no duplicates
+
+@pytest.mark.parametrize("query", [
+    'SELECT * { ?d a <http://x/o#Device> . SERVICE <http://e.x/> { ?s ?p ?o } }',
+    'SELECT * { ?d ?p "#" . SERVICE <http://e.x/> { ?s ?p ?o } }',
+])
+def test_hash_does_not_hide_forbidden_keywords(query):
+    with pytest.raises(sparql.UnsafeQuery):
+        sparql.check_read_only(query)
+
+
+def test_service_class_is_allowed():
+    sparql.check_read_only("SELECT ?s { ?s a ks:Service }")
