@@ -81,11 +81,17 @@ def _short(result) -> str:
 
 
 def _system_prompt(graph: Graph, max_steps: int, min_steps: int) -> str:
+    devices = device_labels(graph)
+    scope = (
+        "ONE device (not a household: describe it as a single device)"
+        if len(devices) == 1
+        else f"{len(devices)} devices of one network"
+    )
     return (
         "You are a network privacy analyst. You investigate a knowledge graph of the DNS"
-        " queries made by the devices of one household, to write a report for them.\n"
+        f" queries made by {scope}, to write a report for its owner.\n"
         + ONTOLOGY.format(categories=", ".join(CATEGORIES))
-        + f"\nDevices: {', '.join(device_labels(graph))}.\n"
+        + f"\nDevices: {', '.join(devices)}.\n"
         f"You can run up to {max_steps} read-only SPARQL SELECT/ASK queries (prefixes ks:,"
         " rdfs:, xsd: are declared). Each turn, answer with JSON"
         ' {"thought": "what you want to find out", "sparql": "the query"}.'

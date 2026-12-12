@@ -6,6 +6,7 @@
 
 Every thing gets a URI under the KASTELL namespace, e.g.
     ks:device/dev-phone000b   ks:domain/www.youtube.com   ks:company/google
+    ks:service/google/youtube  (a service always belongs to one company)
 """
 
 import re
@@ -40,11 +41,11 @@ def build_graph(queries: list[NormalizedQuery], labels: dict[str, DomainLabel]) 
         g.add((category, RDFS.comment, Literal(description)))
 
     for host, label in labels.items():
-        domain, service, company = (
-            uri("domain", host),
-            uri("service", label.service),
-            uri("company", label.company),
-        )
+        domain, company = uri("domain", host), uri("company", label.company)
+        # One service node per (company, service): the LLM often gives generic names like
+        # "Reverse DNS" to many ISPs. A shared node would be owned by all of them, and each
+        # query would be counted once per company.
+        service = URIRef(f"{DATA}service/{slug(label.company)}/{slug(label.service)}")
         g.add((domain, RDF.type, KS.Domain))
         g.add((domain, RDFS.label, Literal(host)))
         g.add((domain, KS.partOfService, service))

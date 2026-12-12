@@ -42,6 +42,7 @@ def test_analyst_explores_then_reports(synthetic_graph):
     assert len(synthetic_graph) == before  # nothing was deleted
     assert inv.findings.title == FINDINGS["title"]
     assert "dev-smarttv0c" in llm.calls[0][0]["content"]  # the analyst knows the devices
+    assert "3 devices" in llm.calls[0][0]["content"]
 
 
 def test_analyst_stops_at_max_steps(synthetic_graph):
@@ -82,3 +83,16 @@ def test_analysis_html_escapes_llm_text():
     assert "&lt;Samsung&gt;" in page
     assert "<Samsung>" not in page
     assert analysis_html(None) == ""
+
+
+def test_single_device_is_not_called_a_household():
+    from rdflib import RDF, RDFS, Graph, Literal
+
+    from kastell.graph.build import KS, uri
+
+    g = Graph()
+    g.add((uri("device", "dev-only"), RDF.type, KS.Device))
+    g.add((uri("device", "dev-only"), RDFS.label, Literal("dev-only")))
+    llm = ScriptedLLM([FINDINGS])
+    investigate(g, llm, max_steps=0, log=lambda _: None)
+    assert "ONE device" in llm.calls[0][0]["content"]
