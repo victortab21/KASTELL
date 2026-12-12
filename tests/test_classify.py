@@ -156,3 +156,76 @@ def test_http_error_shows_the_provider_explanation():
     assert "404" in str(err.value)
     assert "not found" in str(err.value)
     assert "qwen2.5:7b" in str(err.value)
+
+
+def _client(handler, **kwargs):
+    return LLMClient(
+        "https://llm.test/v1",
+        "k",
+        "m",
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        sleep=lambda _: None,  # tests do not really wait
+        **kwargs,
+    )
+
+
+def test_overloaded_server_is_retried():
+    answers = [httpx.Response(503, text="overloaded")] * 2 + [
+        httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+    ]
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return answers[len(calls) - 1]
+
+    assert _client(handler).chat([{"role": "user", "content": "hi"}]) == "ok"
+    assert len(calls) == 3
+
+
+def test_retries_give_up_with_the_last_error():
+    import pytest
+
+    from kastell.classify.llm_client import RETRY_WAITS, LLMError
+
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(503, text="model is overloaded")
+
+    with pytest.raises(LLMError, match="overloaded"):
+        _client(handler).chat([{"role": "user", "content": "hi"}])
+    assert len(calls) == len(RETRY_WAITS) + 1
+
+
+def test_timeout_is_retried_then_reported():
+    import pytest
+
+    from kastell.classify.llm_client import RETRY_WAITS, LLMError
+
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("too slow", request=request)
+
+    with pytest.raises(LLMError, match="No answer"):
+        _client(handler).chat([{"role": "user", "content": "hi"}])
+    assert len(calls) == len(RETRY_WAITS) + 1
+
+
+def test_wrong_key_is_not_retried():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(401, text="invalid key")
+
+    import pytest
+
+    from kastell.classify.llm_client import LLMError
+
+    with pytest.raises(LLMError):
+        _client(handler).chat([{"role": "user", "content": "hi"}])
+    assert len(calls) == 1

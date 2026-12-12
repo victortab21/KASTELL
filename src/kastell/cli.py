@@ -56,6 +56,7 @@ def config() -> None:
     typer.echo(f"LLM endpoint : {s.llm_base_url}")
     typer.echo(f"LLM model    : {s.llm_model}")
     typer.echo(f"LLM enabled  : {s.llm_enabled}")
+    typer.echo(f"LLM timeout  : {s.llm_timeout:g} s")
     typer.echo(f"LLM API key  : {mask_secret(s.llm_api_key)}")
     typer.echo(f"HMAC key     : {mask_secret(s.hmac_key)}")
     typer.echo(f"Upstream DNS : {s.upstream_dns}")
@@ -127,6 +128,7 @@ def _llm_client(s: Settings):
         s.llm_model,
         json_mode=s.llm_json_mode,
         max_tokens=s.llm_max_tokens,
+        timeout=s.llm_timeout,
     )
 
 
