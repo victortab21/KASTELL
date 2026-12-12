@@ -19,6 +19,7 @@ _FORBIDDEN = re.compile(
     re.IGNORECASE,
 )
 
+
 class UnsafeQuery(ValueError):
     pass
 
