@@ -324,7 +324,18 @@ def eval_run(
         typer.echo("Rows appended to eval/results.md")
 
 
-def _load_graph(s: Settings):
+def _warn_unclassified(queries, labels) -> None:
+    """Remind the user to classify: without labels there are no categories or companies."""
+    hosts = {q.qname for q in queries}
+    missing = len(hosts - labels.keys())
+    if missing:
+        typer.echo(
+            f"Warning: {missing} of {len(hosts)} domains are not classified yet, so they have"
+            " no category or company. Run `kastell classify run` first."
+        )
+
+
+def _load_graph(s: Settings, warn: bool = False):
     """Stored queries + cached labels -> RDF graph."""
     from kastell.classify.blocklist import load_blocklist
     from kastell.classify.cache import LabelCache
@@ -334,6 +345,8 @@ def _load_graph(s: Settings):
     records = storage.fetch_records(storage.connect(_db_path(s)))
     queries = normalize(records, load_blocklist(_blocklist_path(s)))
     labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
+    if warn:
+        _warn_unclassified(queries, labels)
     return build_graph(queries, labels)
 
 
@@ -425,6 +438,7 @@ def report(
     out: Path = Path("data/report.html"),
     no_llm: bool = typer.Option(False, "--no-llm", help="Template summaries, no LLM."),
     es: bool = typer.Option(False, "--es", help="LLM summaries in Spanish (castellano)."),
+    warn: bool = typer.Option(True, hidden=True),  # `informe` already warned
 ) -> None:
     """Generate the static HTML report (open it in any browser)."""
     from kastell.classify.blocklist import load_blocklist
@@ -441,6 +455,8 @@ def report(
         raise typer.Exit(code=1)
     queries = normalize(records, load_blocklist(_blocklist_path(s)))
     labels = {lb.domain: lb for lb, _ in LabelCache(_db_path(s)).all()}
+    if warn:
+        _warn_unclassified(queries, labels)
     client = _llm_client(s) if s.llm_enabled and not no_llm else None
     investigation = _load_investigation(s)
     build_report(
@@ -489,7 +505,7 @@ def informe(
     typer.echo(f"Analyst: {s.llm_model}. This can take a few minutes...")
     try:
         inv = investigate(
-            _load_graph(s),
+            _load_graph(s, warn=True),
             _llm_client(s),
             max_steps=steps,
             min_steps=min_steps,
@@ -505,7 +521,7 @@ def informe(
     typer.echo(f"Findings saved to {path}")
     for finding in inv.findings.key_findings:
         typer.echo(f"  - {finding}")
-    report(out=out, no_llm=False, es=es)
+    report(out=out, no_llm=False, es=es, warn=False)
 
 
 @app.command()

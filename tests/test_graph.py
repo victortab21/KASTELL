@@ -99,3 +99,28 @@ def test_shared_service_name_does_not_multiply_company_counts():
     g = build_graph(normalize(records, set()), labels)
     rows = sparql.run(g, EXAMPLES["top_companies"])
     assert {r["company"]: r["queries"] for r in rows} == {"Comcast": "2", "Adelphia": "1"}
+
+
+def test_graph_ignores_cached_labels_of_domains_nobody_queried():
+    """After `kastell data purge` the label cache still holds old captures' domains."""
+    from datetime import UTC, datetime
+
+    from kastell.classify.models import DomainLabel
+    from kastell.graph.build import build_graph
+    from kastell.normalize import normalize
+    from kastell.storage import DnsRecord
+
+    t = datetime(2005, 3, 30, 8, 47, tzinfo=UTC)
+    records = [DnsRecord(t, "dev-new", "www.netbsd.org", "A", "test")]
+    labels = {
+        h: DomainLabel(domain=h, service=s, company=c, category=cat, confidence=0.9)
+        for h, s, c, cat in [
+            ("www.netbsd.org", "NetBSD", "NetBSD Foundation", "other"),
+            ("old.isp.example", "Reverse DNS", "Old ISP", "infrastructure"),  # old capture
+        ]
+    }
+    g = build_graph(normalize(records, set()), labels)
+    domains = sparql.run(g, "SELECT ?d WHERE { ?x a ks:Domain ; rdfs:label ?d }")
+    assert domains == [{"d": "www.netbsd.org"}]
+    companies = sparql.run(g, "SELECT ?c WHERE { ?x a ks:Company ; rdfs:label ?c }")
+    assert companies == [{"c": "NetBSD Foundation"}]
