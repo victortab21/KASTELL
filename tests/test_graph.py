@@ -72,3 +72,30 @@ def test_hash_does_not_hide_forbidden_keywords(query):
 
 def test_service_class_is_allowed():
     sparql.check_read_only("SELECT ?s { ?s a ks:Service }")
+
+
+def test_shared_service_name_does_not_multiply_company_counts():
+    """Two ISPs whose domains the LLM both called "Reverse DNS" must stay separate.
+
+    Before the fix both domains pointed to one ks:service/reverse-dns node owned by both
+    companies, so every query was counted for every ISP (148 queries out of 170).
+    """
+    from datetime import UTC, datetime
+
+    from kastell.classify.models import DomainLabel
+    from kastell.graph.build import build_graph
+    from kastell.normalize import normalize
+    from kastell.storage import DnsRecord
+
+    t = datetime(2006, 8, 25, 19, 31, tzinfo=UTC)
+    hosts = ["a.comcast.example", "b.comcast.example", "c.adelphia.example"]
+    records = [DnsRecord(t, "dev-test", h, "PTR", "test") for h in hosts]
+    labels = {
+        h: DomainLabel(
+            domain=h, service="Reverse DNS", company=c, category="infrastructure", confidence=0.9
+        )
+        for h, c in zip(hosts, ["Comcast", "Comcast", "Adelphia"], strict=True)
+    }
+    g = build_graph(normalize(records, set()), labels)
+    rows = sparql.run(g, EXAMPLES["top_companies"])
+    assert {r["company"]: r["queries"] for r in rows} == {"Comcast": "2", "Adelphia": "1"}
