@@ -46,14 +46,16 @@ More detail in [docs/architecture.md](docs/architecture.md) and
 | LLM calls avoided by the blocklist | 10 of 41 host names (24%) | synthetic dataset |
 | LLM calls on a repeated run | 0 (everything cached) | tests |
 | Benchmark questions with reference answers | 10 | `graph/nl_questions.py` |
-| Classification accuracy vs hand labels | _pending: see `eval/results.md`_ | `kastell eval run` |
+| Category accuracy, LLM (gemini-3.1-flash-lite) | 88% of 156 labelled domains | [`eval/results.md`](eval/results.md) |
+| Tracker detection F1: blocklist / LLM / both | 0.85 / 0.95 / 0.88 | [`eval/results.md`](eval/results.md) |
 | Question → SPARQL execution accuracy | _pending_ | `kastell ask --benchmark` |
 
 Example conclusion from the synthetic dataset: *in 2 hours, the smart TV sent 33% of
 its 578 DNS queries to advertising and tracking domains, more than the phone (26%) and
 the laptop (24%).*
 
-Everything published here comes from the synthetic dataset.
+The evaluation rows use 156 real public domain names, labelled by hand (drafted by Claude,
+reviewed by Víctor). Everything else published here comes from the synthetic dataset.
 
 ## Design decisions
 
