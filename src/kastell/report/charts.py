@@ -21,7 +21,15 @@ SLOT = timedelta(minutes=15)
 
 
 def category_colors(top_categories: list[str]) -> dict[str, str]:
-    return dict(zip(top_categories[: len(PALETTE)], PALETTE, strict=False))
+    # The real category "other" joins the grey "other" group instead of taking a colour:
+    # otherwise the chart would show two "other" entries.
+    named = [c for c in top_categories if c != "other"]
+    return dict(zip(named[: len(PALETTE)], PALETTE, strict=False))
+
+
+def chart_series(colors: dict[str, str]) -> list[str]:
+    """Coloured categories first, then one grey "other" for everything else."""
+    return [c for c in colors if c != "other"] + ["other"]
 
 
 def _slot(t: datetime, start: datetime) -> datetime:
@@ -41,10 +49,10 @@ def activity_png(
     while t <= end:
         slots.append(t)
         t += SLOT
-    series = list(colors) + ["other"]
+    series = chart_series(colors)
     counts = {s: Counter() for s in series}
     for when, category in times_and_categories:
-        counts[category if category in colors else "other"][_slot(when, start)] += 1
+        counts[category if category in series else "other"][_slot(when, start)] += 1
 
     fig, ax = plt.subplots(figsize=(7, 2.6), dpi=150)
     x = range(len(slots))
