@@ -96,3 +96,38 @@ def test_single_device_is_not_called_a_household():
     llm = ScriptedLLM([FINDINGS])
     investigate(g, llm, max_steps=0, log=lambda _: None)
     assert "ONE device" in llm.calls[0][0]["content"]
+
+
+def test_prompt_has_capture_window_p2p_hint_and_sparql_tips(synthetic_graph):
+    from kastell.graph.analyst import capture_window
+
+    window = capture_window(synthetic_graph)
+    assert "UTC (" in window and "minutes)" in window
+    llm = ScriptedLLM([FINDINGS])
+    investigate(synthetic_graph, llm, max_steps=0, log=lambda _: None)
+    system = llm.calls[0][0]["content"]
+    assert window in system
+    assert "peer-to-peer" in system
+    assert "?dom rdfs:label ?domain" in system  # how to get a name, not an empty URI
+
+
+def test_capture_window_of_short_capture():
+    from datetime import UTC, datetime, timedelta
+
+    from kastell.graph.analyst import capture_window
+    from kastell.graph.build import build_graph
+    from kastell.normalize import normalize
+    from kastell.storage import DnsRecord
+
+    t = datetime(2006, 8, 25, 19, 31, tzinfo=UTC)
+    recs = [DnsRecord(t + timedelta(minutes=m), "dev-x", "a.example", "A", "t") for m in (0, 5)]
+    g = build_graph(normalize(recs, set()), {})
+    assert capture_window(g) == "2006-08-25 19:31 to 2006-08-25 19:36 UTC (5 minutes)"
+
+
+def test_spanish_report_is_requested():
+    llm = ScriptedLLM([FINDINGS])
+    from rdflib import Graph
+
+    investigate(Graph(), llm, max_steps=0, log=lambda _: None, language="es")
+    assert "castellano" in llm.calls[-1][-1]["content"]

@@ -117,6 +117,7 @@ kastell capture serve   # then point participating devices' DNS to this machine
 kastell classify run    # cache → blocklist → LLM
 kastell ask "Which device contacted the most trackers?"
 kastell informe         # LLM analyst + HTML report in data/report.html
+kastell informe --es    # same, written in Spanish (castellano)
 ```
 
 Any OpenAI-compatible endpoint works (Gemini, Groq, Ollama, llama.cpp). Running on a

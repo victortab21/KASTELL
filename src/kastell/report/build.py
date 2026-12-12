@@ -9,6 +9,7 @@ from string import Template
 from pydantic import BaseModel
 
 from kastell.classify.models import DomainLabel
+from kastell.graph.nl_query import LANGUAGES
 from kastell.normalize import NormalizedQuery
 from kastell.report import charts
 from kastell.report.stats import DeviceStats, compute, template_summary
@@ -31,7 +32,7 @@ class SummaryReply(BaseModel):
     summary: str
 
 
-def llm_summary(dev: DeviceStats, client) -> str:
+def llm_summary(dev: DeviceStats, client, language: str = "en") -> str:
     """Ask the LLM for a 2-sentence summary. It only sees aggregated numbers."""
     facts = {
         "device": dev.device,
@@ -47,9 +48,10 @@ def llm_summary(dev: DeviceStats, client) -> str:
         [
             {
                 "role": "system",
-                "content": "Summarise a device's network activity for a household report in"
-                " two plain English sentences, using only the facts given. Mention the time"
-                ' range and the ads/tracking share. Answer with JSON: {"summary": "..."}.',
+                "content": "Summarise a device's network activity for a network report in"
+                f" two plain sentences in {LANGUAGES[language]}, using only the facts given."
+                " Mention the time range and the ads/tracking share."
+                ' Answer with JSON: {"summary": "..."}.',
             },
             {"role": "user", "content": str(facts)},
         ],
@@ -103,6 +105,7 @@ def build_report(
     client=None,
     investigation: dict | None = None,
     device_names: dict[str, str] | None = None,
+    language: str = "en",
 ) -> Path:
     stats = compute(queries, labels)
 
@@ -116,7 +119,7 @@ def build_report(
         summary = template_summary(dev)
         if client is not None:
             try:
-                summary = llm_summary(dev, client)
+                summary = llm_summary(dev, client, language)
             except Exception:  # an LLM hiccup must not break the report
                 pass
         times = [

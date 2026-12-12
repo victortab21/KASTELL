@@ -16,6 +16,7 @@ back to the data.
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from pydantic import BaseModel
 from rdflib import Graph
@@ -23,7 +24,7 @@ from rdflib import Graph
 from kastell.classify.categories import CATEGORIES
 from kastell.graph import sparql
 from kastell.graph.examples import EXAMPLES
-from kastell.graph.nl_query import ONTOLOGY, device_labels
+from kastell.graph.nl_query import LANGUAGES, ONTOLOGY, SPARQL_TIPS, device_labels
 
 MAX_ROWS = 30  # rows of each query result shown to the LLM
 MIN_STEPS = 3  # own queries the analyst must run before it may write the report
@@ -80,6 +81,19 @@ def _short(result) -> str:
     return text + more
 
 
+def capture_window(graph: Graph) -> str:
+    """ "2006-08-25 19:31 to 19:36 UTC (5 minutes)": how long the capture really lasted."""
+    rows = sparql.run(
+        graph,
+        "SELECT (MIN(?t) AS ?first) (MAX(?t) AS ?last) WHERE { ?q ks:atTime ?t }",
+    )
+    if not rows or "first" not in rows[0]:
+        return "unknown (no queries)"
+    first, last = (datetime.fromisoformat(rows[0][k]) for k in ("first", "last"))
+    minutes = round((last - first).total_seconds() / 60)
+    return f"{first:%Y-%m-%d %H:%M} to {last:%Y-%m-%d %H:%M} UTC ({minutes} minutes)"
+
+
 def _system_prompt(graph: Graph, max_steps: int, min_steps: int) -> str:
     devices = device_labels(graph)
     scope = (
@@ -92,6 +106,11 @@ def _system_prompt(graph: Graph, max_steps: int, min_steps: int) -> str:
         f" queries made by {scope}, to write a report for its owner.\n"
         + ONTOLOGY.format(categories=", ".join(CATEGORIES))
         + f"\nDevices: {', '.join(devices)}.\n"
+        f"Capture window: {capture_window(graph)}. Nothing is known outside it: do not call"
+        " a device idle or automated just because the capture is short.\n"
+        "Many host names of residential ISPs (reverse DNS of home connections) usually mean"
+        " a peer-to-peer app (Skype, BitTorrent, online games) talking to other users. Say"
+        " so before suspecting a network scan.\n" + SPARQL_TIPS + "\n"
         f"You can run up to {max_steps} read-only SPARQL SELECT/ASK queries (prefixes ks:,"
         " rdfs:, xsd: are declared). Each turn, answer with JSON"
         ' {"thought": "what you want to find out", "sparql": "the query"}.'
@@ -113,7 +132,12 @@ def _keep_digging(done: int, min_steps: int) -> str:
 
 
 def investigate(
-    graph: Graph, client, max_steps: int = 6, min_steps: int = MIN_STEPS, log=print
+    graph: Graph,
+    client,
+    max_steps: int = 6,
+    min_steps: int = MIN_STEPS,
+    log=print,
+    language: str = "en",
 ) -> Investigation:
     """Explore the graph with at most `max_steps` + 1 LLM calls (the +1 is the report).
 
@@ -169,7 +193,9 @@ def investigate(
             "role": "user",
             "content": 'Now write the report as JSON: {"title": ..., "key_findings":'
             ' [3-6 short sentences with numbers], "sections": [{"heading": ...,'
-            ' "paragraphs": [...]}]}. Use only facts from the query results above.',
+            ' "paragraphs": [...]}]}. Use only facts from the query results above.'
+            f" Write every text value in {LANGUAGES[language]}; keep the JSON keys in"
+            " English.",
         }
     )
     raw = client.chat(messages, schema=Findings)

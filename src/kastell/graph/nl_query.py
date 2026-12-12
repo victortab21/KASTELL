@@ -48,6 +48,16 @@ names like "www.youtube.com", companies are names like "Google", categories are 
 {categories}"""
 
 
+# Mistakes small models make with this ontology, written as rules they can follow.
+SPARQL_TIPS = """SPARQL rules:
+- Every variable you SELECT or GROUP BY must be bound in WHERE. Nodes are URIs: to get a
+  name, add its label, e.g. ?q ks:forDomain ?dom . ?dom rdfs:label ?domain .
+- Count queries with COUNT(?q), not COUNT(?dom), unless you want distinct domains."""
+
+# Languages the LLM can write the report in (`--es`). Keys are what the CLI passes.
+LANGUAGES = {"en": "English", "es": "Spanish from Spain (castellano)"}
+
+
 def device_labels(graph: Graph) -> list[str]:
     rows = sparql.run(graph, "SELECT DISTINCT ?d WHERE { ?x a ks:Device ; rdfs:label ?d }")
     return sorted(r["d"] for r in rows)
@@ -60,7 +70,8 @@ def sparql_prompt(graph: Graph) -> str:
         + ONTOLOGY.format(categories=", ".join(CATEGORIES))
         + f"\nDevices in this graph: {', '.join(device_labels(graph))}."
         " Map descriptions to them (\"smart TV\" -> the one containing 'tv').\n"
-        "Write ONE read-only SELECT or ASK query. Prefixes ks:, rdfs: and xsd: are"
+        + SPARQL_TIPS
+        + "\nWrite ONE read-only SELECT or ASK query. Prefixes ks:, rdfs: and xsd: are"
         ' already declared. Answer with JSON: {"sparql": "..."}.\n\nExamples:\n' + examples
     )
 

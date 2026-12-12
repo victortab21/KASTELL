@@ -88,3 +88,17 @@ def test_device_names_from_local_file(tmp_path):
     assert load_device_names(tmp_path / "missing.toml") == {}
     page = build_report(queries(), LABELS, tmp_path / "r.html", device_names=names)
     assert "Smart TV (dev-a)" in page.read_text(encoding="utf-8")
+
+
+def test_spanish_summaries_ask_the_llm_for_castellano(tmp_path):
+    seen = []
+
+    class Recorder(FakeLLM):
+        def chat(self, messages, schema=None):
+            seen.append(messages[0]["content"])
+            return self.reply
+
+    llm = Recorder(json.dumps({"summary": "Sobre todo YouTube."}))
+    page = build_report(queries(), LABELS, tmp_path / "es.html", llm, language="es")
+    assert "Sobre todo YouTube." in page.read_text(encoding="utf-8")
+    assert seen and all("castellano" in s for s in seen)
