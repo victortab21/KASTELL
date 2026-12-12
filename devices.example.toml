@@ -1,0 +1,7 @@
+# Copy to devices.toml (git-ignored) and give your devices readable names.
+# The ids come from `kastell graph query --example queries_per_device`.
+# Names only appear in your local report; they are never sent to the LLM.
+[names]
+"dev-laptop00a" = "Laptop"
+"dev-phone000b" = "Phone"
+"dev-smarttv0c" = "Smart TV"

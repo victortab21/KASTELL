@@ -16,6 +16,17 @@ from kastell.report.stats import DeviceStats, compute, template_summary
 TEMPLATE = Path(__file__).parent / "templates" / "report.html"
 
 
+def load_device_names(path: str | Path = "devices.toml") -> dict[str, str]:
+    """Read [names] "dev-xxxx" = "Smart TV" from a local TOML file, if it exists."""
+    import tomllib
+
+    path = Path(path)
+    if not path.exists():
+        return {}
+    with open(path, "rb") as f:
+        return dict(tomllib.load(f).get("names", {}))
+
+
 class SummaryReply(BaseModel):
     summary: str
 
@@ -91,6 +102,7 @@ def build_report(
     out: Path,
     client=None,
     investigation: dict | None = None,
+    device_names: dict[str, str] | None = None,
 ) -> Path:
     stats = compute(queries, labels)
 
@@ -113,7 +125,10 @@ def build_report(
             if q.record.device_id == dev.device
         ]
         png = charts.activity_png(times, colors, stats.start, stats.end)
-        name = html.escape(dev.device)
+        # Readable names ("Smart TV") come from a local, git-ignored devices.toml and only
+        # appear in this local file: the LLM keeps seeing the pseudonym.
+        readable = (device_names or {}).get(dev.device)
+        name = html.escape(f"{readable} ({dev.device})" if readable else dev.device)
         sections.append(
             f"<section class='device'><h2>{name}</h2>"
             f"<p class='summary'>{html.escape(summary)}</p>"
