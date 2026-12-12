@@ -26,6 +26,7 @@ LLM_MODEL=qwen3.6-27b-Q4_K_M   # llama-server ignores it; KASTELL uses it as a l
 LLM_JSON_MODE=json_schema      # llama.cpp turns the schema into a grammar: always valid JSON
 LLM_MAX_TOKENS=4096
 LLM_BATCH_SIZE=20
+LLM_TIMEOUT=600               # a 27B model on the server can be slow
 ```
 
 ## A. Evaluation, one row per quantisation level

@@ -3,7 +3,9 @@
     1. Warm-up: run every example query (devices, categories, companies, hours, trackers)
        and give the results to the LLM as a starting point.
     2. Exploration: the LLM thinks, writes one SPARQL query, sees the result, and decides
-       what to look at next. Up to `max_steps` rounds; it can stop earlier.
+       what to look at next. Up to `max_steps` rounds. It may only stop after running
+       `min_steps` queries of its own: small models tend to stop right after the warm-up,
+       because the warm-up already looks like "enough" to them.
     3. Report: the LLM writes the final findings as structured JSON (title, key findings,
        sections), which KASTELL renders into the HTML report.
 
@@ -24,6 +26,16 @@ from kastell.graph.examples import EXAMPLES
 from kastell.graph.nl_query import ONTOLOGY, device_labels
 
 MAX_ROWS = 30  # rows of each query result shown to the LLM
+MIN_STEPS = 3  # own queries the analyst must run before it may write the report
+
+# Angles the warm-up does not cover, suggested to the analyst so it digs deeper.
+IDEAS = [
+    "per device and hour: when does each device talk to ads_tracking domains?",
+    "the top domains of the most tracked device, with their company",
+    "which companies reach more than one device",
+    "activity at night (00:00-06:00) per device",
+    "domains with category 'unknown' or no company: what could they be?",
+]
 
 # What the final report must cover.
 CHECKLIST = [
@@ -68,7 +80,7 @@ def _short(result) -> str:
     return text + more
 
 
-def _system_prompt(graph: Graph, max_steps: int) -> str:
+def _system_prompt(graph: Graph, max_steps: int, min_steps: int) -> str:
     return (
         "You are a network privacy analyst. You investigate a knowledge graph of the DNS"
         " queries made by the devices of one household, to write a report for them.\n"
@@ -77,13 +89,33 @@ def _system_prompt(graph: Graph, max_steps: int) -> str:
         f"You can run up to {max_steps} read-only SPARQL SELECT/ASK queries (prefixes ks:,"
         " rdfs:, xsd: are declared). Each turn, answer with JSON"
         ' {"thought": "what you want to find out", "sparql": "the query"}.'
-        ' When you have enough, answer {"thought": "...", "sparql": ""}.\n'
+        "\nThe starting facts are only a summary everybody already has. Your job is to find"
+        " what they do NOT show: combine devices, hours, categories and companies.\n"
+        f"You must run at least {min_steps} queries of your own before you stop."
+        ' Then, when you have enough, answer {"thought": "...", "sparql": ""}.\n'
+        "Ideas to investigate: " + "; ".join(IDEAS) + ".\n"
         "The report must cover: " + "; ".join(CHECKLIST) + "."
     )
 
 
-def investigate(graph: Graph, client, max_steps: int = 6, log=print) -> Investigation:
+def _keep_digging(done: int, min_steps: int) -> str:
+    return (
+        f"Not yet: you have run {done} of the {min_steps} queries required before the"
+        " report. Pick something the starting facts do not answer, for example: "
+        + IDEAS[done % len(IDEAS)]
+    )
+
+
+def investigate(
+    graph: Graph, client, max_steps: int = 6, min_steps: int = MIN_STEPS, log=print
+) -> Investigation:
+    """Explore the graph with at most `max_steps` + 1 LLM calls (the +1 is the report).
+
+    A refused early stop uses up a step too, so the free-tier quota stays bounded.
+    """
     inv = Investigation()
+    min_steps = max(0, min(min_steps, max_steps))
+    done = 0  # queries the analyst actually ran (warm-up not included)
 
     warmup = []
     for name, query in EXAMPLES.items():
@@ -95,7 +127,7 @@ def investigate(graph: Graph, client, max_steps: int = 6, log=print) -> Investig
     log(f"Warm-up: ran {len(EXAMPLES)} example queries.")
 
     messages = [
-        {"role": "system", "content": _system_prompt(graph, max_steps)},
+        {"role": "system", "content": _system_prompt(graph, max_steps, min_steps)},
         {"role": "user", "content": "Starting facts:\n\n" + "\n\n".join(warmup)},
     ]
     for i in range(max_steps):
@@ -107,8 +139,12 @@ def investigate(graph: Graph, client, max_steps: int = 6, log=print) -> Investig
             messages.append({"role": "user", "content": "Invalid JSON. Use the format."})
             continue
         if not step.sparql.strip():
-            log(f"Step {i + 1}: done exploring ({step.thought})")
-            break
+            if done >= min_steps:
+                log(f"Step {i + 1}: done exploring ({step.thought})")
+                break
+            log(f"Step {i + 1}: wanted to stop after {done} queries; asked to keep digging.")
+            messages.append({"role": "user", "content": _keep_digging(done, min_steps)})
+            continue
         log(f"Step {i + 1}: {step.thought}")
         record = {"thought": step.thought, "sparql": step.sparql}
         try:
@@ -119,6 +155,7 @@ def investigate(graph: Graph, client, max_steps: int = 6, log=print) -> Investig
             record["error"] = f"{type(err).__name__}: {err}"[:300]
             feedback = f"The query failed: {record['error']}"
         inv.steps.append(record)
+        done += 1
         messages.append({"role": "user", "content": feedback})
 
     messages.append(

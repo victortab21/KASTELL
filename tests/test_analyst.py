@@ -34,7 +34,7 @@ def test_analyst_explores_then_reports(synthetic_graph):
         ]
     )
     before = len(synthetic_graph)
-    inv = investigate(synthetic_graph, llm, max_steps=5, log=lambda _: None)
+    inv = investigate(synthetic_graph, llm, max_steps=5, min_steps=2, log=lambda _: None)
 
     explored = inv.steps[len(EXAMPLES) :]
     assert explored[0]["result"] == '[{"n": "3"}]'
@@ -49,6 +49,32 @@ def test_analyst_stops_at_max_steps(synthetic_graph):
     llm = ScriptedLLM([step, step, FINDINGS])
     inv = investigate(synthetic_graph, llm, max_steps=2, log=lambda _: None)
     assert len(inv.steps) == len(EXAMPLES) + 2
+
+
+def test_analyst_cannot_stop_before_min_steps(synthetic_graph):
+    stop = {"thought": "The warm-up is enough", "sparql": ""}
+    query = {"thought": "count", "sparql": "ASK { ?s ?p ?o }"}
+    llm = ScriptedLLM([stop, query, stop, query, stop, FINDINGS])
+    inv = investigate(synthetic_graph, llm, max_steps=6, min_steps=2, log=lambda _: None)
+
+    assert len(inv.steps) == len(EXAMPLES) + 2  # both own queries ran
+    assert "Not yet" in llm.calls[1][-1]["content"]  # the first stop was refused
+    assert len(llm.calls) == 6  # the third stop was accepted, then the report
+
+
+def test_analyst_llm_calls_stay_bounded(synthetic_graph):
+    """A model that only ever wants to stop costs max_steps + 1 calls, not more."""
+    stop = {"thought": "done", "sparql": ""}
+    llm = ScriptedLLM([stop, stop, stop, FINDINGS])
+    inv = investigate(synthetic_graph, llm, max_steps=3, min_steps=3, log=lambda _: None)
+    assert len(llm.calls) == 4
+    assert inv.findings.title == FINDINGS["title"]
+
+
+def test_min_steps_is_capped_at_max_steps(synthetic_graph):
+    llm = ScriptedLLM([{"thought": "q", "sparql": "ASK { ?s ?p ?o }"}, FINDINGS])
+    investigate(synthetic_graph, llm, max_steps=1, min_steps=5, log=lambda _: None)
+    assert "at least 1 queries" in llm.calls[0][0]["content"]
 
 
 def test_analysis_html_escapes_llm_text():
