@@ -1,20 +1,20 @@
-"""Classify domains: cache first, then the LLM in batches, with the blocklist as a hint.
+"""Classify domains: cache first, then the LLM in batches.
 
 domains ──► in cache? ──yes──► done (0 LLM calls)
                │no
                ▼
         LLM, 50 domains per call, JSON validated with pydantic, retried if invalid
-        (blocklisted domains are marked in the prompt as a hint, not as the answer)
                │
                ▼
           save to cache
 
 Blocklist modes:
-  "hint"     (default) the LLM classifies everything and sees which domains are listed.
-             Measured on eval/labels.csv this is more accurate than trusting the list,
-             because hosts lists also block telemetry and CDN domains.
+  "llm"      (default) the LLM classifies every domain and never sees the list. Best on
+             eval/labels.csv (see eval/results.md): hosts lists also block telemetry and
+             CDN domains, and both trusting the list and showing it as a hint made the
+             LLM call more domains trackers.
+  "hint"     the LLM classifies every domain and is told which ones are listed.
   "shortcut" listed domains are labelled "ads_tracking" without asking the LLM: fewer calls.
-  "ignore"   the LLM never sees the list (used by `kastell eval run` to measure the LLM alone).
 With no LLM (client is None), listed domains are always labelled from the list.
 """
 
@@ -39,7 +39,7 @@ class ClassifyStats:
     failed: list[str] = field(default_factory=list)
 
 
-BLOCKLIST_MODES = ("hint", "shortcut", "ignore")
+BLOCKLIST_MODES = ("llm", "hint", "shortcut")
 
 
 def classify_batch(
@@ -93,7 +93,7 @@ def classify_domains(
     client: LLMClient | None,
     blocklist: set[str],
     batch_size: int = 50,
-    blocklist_mode: str = "hint",
+    blocklist_mode: str = "llm",
     model_name: str = "",
 ) -> ClassifyStats:
     if blocklist_mode not in BLOCKLIST_MODES:
@@ -104,7 +104,7 @@ def classify_domains(
     cached = cache.get(domains)
     stats.from_cache = len(cached)
     todo = [d for d in domains if d not in cached]
-    listed = set() if blocklist_mode == "ignore" else {d for d in todo if is_listed(d, blocklist)}
+    listed = {d for d in todo if is_listed(d, blocklist)}
 
     if listed and (blocklist_mode == "shortcut" or client is None):
         cache.put(
@@ -119,6 +119,8 @@ def classify_domains(
         stats.from_blocklist = len(listed)
         todo = [d for d in todo if d not in listed]
         listed = set()
+    if blocklist_mode != "hint":
+        listed = set()  # the LLM does not see the list
     stats.hinted = len(listed)
 
     if client is None:  # LLM disabled: whatever is left stays unclassified
