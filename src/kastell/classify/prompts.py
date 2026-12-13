@@ -39,5 +39,16 @@ def system_prompt() -> str:
     return SYSTEM_PROMPT.format(categories=categories, example=json.dumps(EXAMPLE))
 
 
-def user_prompt(domains: list[str]) -> str:
-    return "Classify these domains:\n" + "\n".join(domains)
+BLOCKLIST_HINT = (
+    "Hint: these domains are on a public ad/tracker blocklist. Such lists also block "
+    "telemetry, CDNs and other domains, so treat this as a clue, not as the answer:\n"
+)
+
+
+def user_prompt(domains: list[str], listed: set[str] | frozenset[str] = frozenset()) -> str:
+    """List the domains to classify, plus the blocklisted ones as a separate hint."""
+    prompt = "Classify these domains:\n" + "\n".join(domains)
+    hinted = [d for d in domains if d in listed]
+    if hinted:
+        prompt += "\n\n" + BLOCKLIST_HINT + "\n".join(hinted)
+    return prompt

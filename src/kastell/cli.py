@@ -57,6 +57,7 @@ def config() -> None:
     typer.echo(f"LLM model    : {s.llm_model}")
     typer.echo(f"LLM enabled  : {s.llm_enabled}")
     typer.echo(f"LLM timeout  : {s.llm_timeout:g} s")
+    typer.echo(f"Blocklist    : {s.blocklist_mode}")
     typer.echo(f"LLM API key  : {mask_secret(s.llm_api_key)}")
     typer.echo(f"HMAC key     : {mask_secret(s.hmac_key)}")
     typer.echo(f"Upstream DNS : {s.upstream_dns}")
@@ -200,6 +201,7 @@ def classify_run(
             client,
             blocklist,
             batch_size=s.llm_batch_size,
+            blocklist_mode=s.blocklist_mode,
             model_name=s.llm_model,
         )
     except LLMError as err:
@@ -207,6 +209,8 @@ def classify_run(
     typer.echo(f"Host names      : {len(set(hosts))}")
     typer.echo(f"From cache      : {stats.from_cache}")
     typer.echo(f"From blocklist  : {stats.from_blocklist}")
+    if stats.hinted:
+        typer.echo(f"Blocklist hints : {stats.hinted} (checked by the LLM)")
     typer.echo(f"From LLM        : {stats.from_llm} ({stats.llm_calls} LLM calls)")
     if stats.failed:
         typer.echo(f"Unclassified    : {len(stats.failed)}: {', '.join(stats.failed[:5])}...")
@@ -290,9 +294,18 @@ def eval_run(
         cache = LabelCache(s.data_dir / f"eval-{safe_model}.sqlite")
         client = _llm_client(s)
         stats = classify_domains(
-            list(gold), cache, client, blocklist, blocklist_shortcut=False, model_name=s.llm_model
+            list(gold), cache, client, blocklist, blocklist_mode="ignore", model_name=s.llm_model
         )
-        typer.echo(f"LLM calls: {stats.llm_calls}, unclassified: {len(stats.failed)}")
+        # Same model, but it is told which domains are on the blocklist (the default mode).
+        # Separate cache: the hint changes the prompt, so the answers can differ.
+        hint_cache = LabelCache(s.data_dir / f"eval-{safe_model}-hint.sqlite")
+        hint_stats = classify_domains(
+            list(gold), hint_cache, client, blocklist, blocklist_mode="hint", model_name=s.llm_model
+        )
+        typer.echo(
+            f"LLM calls: {stats.llm_calls + hint_stats.llm_calls}, "
+            f"unclassified: {len(stats.failed) + len(hint_stats.failed)}"
+        )
         llm = {lb.domain: lb.category for lb, _ in cache.all()}
         llm_flags = {d for d, c in llm.items() if c == evaluate.TRACKING}
         rows.append(
@@ -303,15 +316,26 @@ def eval_run(
                 evaluate.tracker_detection(llm_flags, gold),
             )
         )
-        # The real pipeline: blocklist hits are trackers, the LLM decides the rest.
+        # Shortcut mode: blocklist hits are trackers, the LLM decides the rest.
         combined = {d: (evaluate.TRACKING if d in listed else llm.get(d, "")) for d in gold}
         combined_flags = {d for d, c in combined.items() if c == evaluate.TRACKING}
         rows.append(
             evaluate.results_row(
-                f"Blocklist + LLM ({s.llm_model})",
+                f"Blocklist shortcut + LLM ({s.llm_model})",
                 len(gold),
                 evaluate.accuracy(combined, gold),
                 evaluate.tracker_detection(combined_flags, gold),
+            )
+        )
+        # Hint mode: the LLM decides everything, knowing which domains are listed.
+        hinted = {lb.domain: lb.category for lb, _ in hint_cache.all()}
+        hinted_flags = {d for d, c in hinted.items() if c == evaluate.TRACKING}
+        rows.append(
+            evaluate.results_row(
+                f"Blocklist hint + LLM ({s.llm_model})",
+                len(gold),
+                evaluate.accuracy(hinted, gold),
+                evaluate.tracker_detection(hinted_flags, gold),
             )
         )
 
@@ -402,7 +426,18 @@ def ask(
     if not s.llm_enabled:
         typer.echo("LLM_ENABLED is false: questions need an LLM.")
         raise typer.Exit(code=1)
-    graph, client = _load_graph(s), _llm_client(s)
+    if benchmark:
+        # The expected answers refer to the synthetic demo graph, not to your own data.
+        import tempfile
+
+        from kastell.graph.nl_questions import benchmark_graph
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            graph = benchmark_graph(Path(tmp))
+        typer.echo("Benchmark on the synthetic demo dataset (your own data is not used).")
+    else:
+        graph = _load_graph(s)
+    client = _llm_client(s)
 
     try:
         if benchmark:
