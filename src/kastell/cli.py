@@ -294,7 +294,7 @@ def eval_run(
         cache = LabelCache(s.data_dir / f"eval-{safe_model}.sqlite")
         client = _llm_client(s)
         stats = classify_domains(
-            list(gold), cache, client, blocklist, blocklist_mode="ignore", model_name=s.llm_model
+            list(gold), cache, client, blocklist, blocklist_mode="llm", model_name=s.llm_model
         )
         # Same model, but it is told which domains are on the blocklist (the default mode).
         # Separate cache: the hint changes the prompt, so the answers can differ.

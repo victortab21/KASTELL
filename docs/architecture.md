@@ -10,7 +10,7 @@ flowchart LR
   DB[(SQLite<br/>pseudonymised queries)] --> N[Normalise<br/>noise filter, registrable domain]
   N --> C{Classify host names}
   C -->|1. cache| L[(Label cache)]
-  C -->|2. LLM, batches of 50,<br/>blocklist as a hint,<br/>JSON validated| L
+  C -->|2. LLM, batches of 50,<br/>JSON validated| L
   N --> G[RDF graph<br/>rdflib]
   L --> G
   G --> Q[kastell ask<br/>question → SPARQL → answer]

@@ -21,7 +21,7 @@ class Settings:
     llm_max_tokens: int
     llm_batch_size: int
     llm_timeout: float  # seconds to wait for one answer
-    blocklist_mode: str  # "hint" (LLM sees the list as a clue) or "shortcut" (fewer LLM calls)
+    blocklist_mode: str  # "llm" (default), "hint" or "shortcut"; see classify/classifier.py
     hmac_key: str
     retention_days: int
     upstream_dns: str
@@ -51,7 +51,7 @@ def load_settings(env_file: str | Path | None = ".env") -> Settings:
         llm_max_tokens=int(env.get("LLM_MAX_TOKENS", "4096")),
         llm_batch_size=int(env.get("LLM_BATCH_SIZE", "50")),
         llm_timeout=float(env.get("LLM_TIMEOUT", "120")),
-        blocklist_mode=env.get("KASTELL_BLOCKLIST_MODE", "hint"),
+        blocklist_mode=env.get("KASTELL_BLOCKLIST_MODE", "llm"),
         hmac_key=env.get("KASTELL_HMAC_KEY", ""),
         retention_days=int(env.get("KASTELL_RETENTION_DAYS", "7")),
         upstream_dns=env.get("KASTELL_UPSTREAM_DNS", "1.1.1.1"),

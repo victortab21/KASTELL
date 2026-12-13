@@ -85,13 +85,24 @@ def test_hint_mode_lets_the_llm_overrule_the_blocklist(tmp_path):
     cache = LabelCache(tmp_path / "t.sqlite")
     answer = {"results": [label("a.com"), label("cdn.x.com", category="infrastructure")]}
     llm = FakeLLM([json.dumps(answer)])
-    stats = classify_domains(["a.com", "cdn.x.com"], cache, llm, blocklist={"x.com"})
+    stats = classify_domains(
+        ["a.com", "cdn.x.com"], cache, llm, blocklist={"x.com"}, blocklist_mode="hint"
+    )
     assert (stats.from_blocklist, stats.hinted, stats.from_llm) == (0, 1, 2)
     prompt = llm.calls[0][-1]["content"]
     hint = prompt.split("Hint:")[1]
     assert "cdn.x.com" in hint and "a.com" not in hint.replace("cdn.x.com", "")
     labels = {lb.domain: lb.category for lb, _ in cache.all()}
     assert labels["cdn.x.com"] == "infrastructure"  # the LLM's answer wins over the list
+
+
+def test_default_mode_never_shows_the_list_to_the_llm(tmp_path):
+    cache = LabelCache(tmp_path / "t.sqlite")
+    answer = {"results": [label("a.com"), label("cdn.x.com", category="infrastructure")]}
+    llm = FakeLLM([json.dumps(answer)])
+    stats = classify_domains(["a.com", "cdn.x.com"], cache, llm, blocklist={"x.com"})
+    assert (stats.from_blocklist, stats.hinted, stats.from_llm) == (0, 0, 2)
+    assert "Hint:" not in llm.calls[0][-1]["content"]
 
 
 def test_without_llm_the_blocklist_still_labels(tmp_path):
