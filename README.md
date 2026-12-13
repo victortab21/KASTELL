@@ -13,8 +13,8 @@
 
 1. **Captures** the DNS queries of devices whose owners opt in, by pointing their DNS
    setting at a small forwarder on a laptop. `.pcap` files can be imported too.
-2. **Classifies** every host name (service, company, category) with a public tracker
-   blocklist first and an LLM second, with validated JSON output and a cache.
+2. **Classifies** every host name (service, company, category) with an LLM, using a public
+   tracker blocklist as a hint, with validated JSON output and a cache.
 3. **Builds a knowledge graph** (RDF): device → query → domain → service → company,
    plus category and time.
 4. **Answers questions** in natural language: the LLM writes SPARQL, KASTELL checks it is
@@ -29,7 +29,7 @@
 flowchart LR
   A[DNS forwarder / .pcap] --> B[(SQLite, pseudonymised)]
   B --> C[Normalise]
-  C --> D{Classify: cache → blocklist → LLM}
+  C --> D{Classify: cache → LLM + blocklist hint}
   D --> E[RDF graph]
   E --> F[HTML report]
   E --> G[Questions → SPARQL]
@@ -43,7 +43,7 @@ More detail in [docs/architecture.md](docs/architecture.md) and
 
 | | Value | Source |
 | --- | --- | --- |
-| LLM calls avoided by the blocklist | 10 of 41 host names (24%) | synthetic dataset |
+| LLM calls avoided by the blocklist (`shortcut` mode) | 10 of 41 host names (24%) | synthetic dataset |
 | LLM calls on a repeated run | 0 (everything cached) | tests |
 | Benchmark questions with reference answers | 10 | `graph/nl_questions.py` |
 | Category accuracy, LLM (gemini-3.1-flash-lite) | 88% of 156 labelled domains | [`eval/results.md`](eval/results.md) |
@@ -66,8 +66,11 @@ reviewed by Víctor). Everything else published here comes from the synthetic da
 - **RDF knowledge graph.** Devices, domains, services, companies and categories are
   linked data; SPARQL answers questions across them ("which companies did the TV talk
   to?") without writing new code, and an LLM can write SPARQL from a documented ontology.
-- **Cache and blocklist before the LLM.** Each host name is classified once; known
-  trackers never reach the LLM. Cheaper, faster, and a baseline to measure the LLM against.
+- **Cache before the LLM, blocklist as a hint.** Each host name is classified once. At
+  first known trackers skipped the LLM, but the evaluation showed the hosts list also
+  blocks telemetry and CDN domains, so now the LLM checks every domain and is only told
+  which ones are listed (`KASTELL_BLOCKLIST_MODE=hint`). `shortcut` mode still trusts the
+  list to save LLM calls, and the list alone is the baseline the LLM is measured against.
 - **Closed category list and validated JSON.** The LLM must answer with one of 14
   categories; invalid output is retried with the validation error. With llama.cpp, a JSON
   schema becomes a grammar, so the output cannot be malformed.
@@ -83,7 +86,8 @@ reviewed by Víctor). Everything else published here comes from the synthetic da
 - **Hard-coded DNS:** some devices (e.g. smart TVs) ignore the DNS server they are given.
 - **LLM errors:** labels can be wrong; that is why they are evaluated against hand labels
   and come with a confidence score.
-- **Blocklist-only domains** are known to be trackers but have no owner company.
+- **Blocklist-only domains** (`shortcut` mode, or no LLM) are known to be trackers but
+  have no owner company.
 
 ## Ethics & consent
 
@@ -116,7 +120,7 @@ With a real network and an LLM:
 ```bash
 cp .env.example .env    # set KASTELL_HMAC_KEY and the LLM endpoint
 kastell capture serve   # then point participating devices' DNS to this machine
-kastell classify run    # cache → blocklist → LLM
+kastell classify run    # cache → LLM (blocklist as a hint)
 kastell ask "Which device contacted the most trackers?"
 kastell informe         # LLM analyst + HTML report in data/report.html
 kastell informe --es    # same, written in Spanish (castellano)

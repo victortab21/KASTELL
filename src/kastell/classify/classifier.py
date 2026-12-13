@@ -1,15 +1,21 @@
-"""Classify domains: cache first, then the blocklist, then the LLM in batches.
+"""Classify domains: cache first, then the LLM in batches, with the blocklist as a hint.
 
 domains ──► in cache? ──yes──► done (0 LLM calls)
                │no
                ▼
-        on blocklist? ──yes──► label "ads_tracking" (0 LLM calls)
-               │no
-               ▼
         LLM, 50 domains per call, JSON validated with pydantic, retried if invalid
+        (blocklisted domains are marked in the prompt as a hint, not as the answer)
                │
                ▼
           save to cache
+
+Blocklist modes:
+  "hint"     (default) the LLM classifies everything and sees which domains are listed.
+             Measured on eval/labels.csv this is more accurate than trusting the list,
+             because hosts lists also block telemetry and CDN domains.
+  "shortcut" listed domains are labelled "ads_tracking" without asking the LLM: fewer calls.
+  "ignore"   the LLM never sees the list (used by `kastell eval run` to measure the LLM alone).
+With no LLM (client is None), listed domains are always labelled from the list.
 """
 
 from dataclasses import dataclass, field
@@ -27,13 +33,20 @@ from kastell.classify.prompts import system_prompt, user_prompt
 class ClassifyStats:
     from_cache: int = 0
     from_blocklist: int = 0
+    hinted: int = 0  # blocklisted domains sent to the LLM with a hint
     from_llm: int = 0
     llm_calls: int = 0
     failed: list[str] = field(default_factory=list)
 
 
+BLOCKLIST_MODES = ("hint", "shortcut", "ignore")
+
+
 def classify_batch(
-    client: LLMClient, domains: list[str], max_attempts: int = 3
+    client: LLMClient,
+    domains: list[str],
+    max_attempts: int = 3,
+    listed: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[list[DomainLabel], int]:
     """Ask the LLM about up to ~50 domains. Returns (labels, number of calls made).
 
@@ -42,7 +55,7 @@ def classify_batch(
     """
     messages = [
         {"role": "system", "content": system_prompt()},
-        {"role": "user", "content": user_prompt(domains)},
+        {"role": "user", "content": user_prompt(domains, listed)},
     ]
     pending = set(domains)
     labels: list[DomainLabel] = []
@@ -80,29 +93,33 @@ def classify_domains(
     client: LLMClient | None,
     blocklist: set[str],
     batch_size: int = 50,
-    blocklist_shortcut: bool = True,
+    blocklist_mode: str = "hint",
     model_name: str = "",
 ) -> ClassifyStats:
+    if blocklist_mode not in BLOCKLIST_MODES:
+        raise ValueError(f"blocklist_mode must be one of {BLOCKLIST_MODES}, not {blocklist_mode!r}")
     stats = ClassifyStats()
     domains = sorted(set(domains))
 
     cached = cache.get(domains)
     stats.from_cache = len(cached)
     todo = [d for d in domains if d not in cached]
+    listed = set() if blocklist_mode == "ignore" else {d for d in todo if is_listed(d, blocklist)}
 
-    if blocklist_shortcut:
-        listed = [d for d in todo if is_listed(d, blocklist)]
+    if listed and (blocklist_mode == "shortcut" or client is None):
         cache.put(
             [
                 DomainLabel(
                     domain=d, service=d, company="Unknown", category="ads_tracking", confidence=1.0
                 )
-                for d in listed
+                for d in sorted(listed)
             ],
             source="blocklist",
         )
         stats.from_blocklist = len(listed)
         todo = [d for d in todo if d not in listed]
+        listed = set()
+    stats.hinted = len(listed)
 
     if client is None:  # LLM disabled: whatever is left stays unclassified
         stats.failed = todo
@@ -110,7 +127,7 @@ def classify_domains(
 
     for start in range(0, len(todo), batch_size):
         chunk = todo[start : start + batch_size]
-        labels, calls = classify_batch(client, chunk)
+        labels, calls = classify_batch(client, chunk, listed=listed & set(chunk))
         cache.put(labels, source="llm", model=model_name)
         stats.llm_calls += calls
         stats.from_llm += len(labels)

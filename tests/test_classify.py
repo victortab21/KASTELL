@@ -72,11 +72,33 @@ def test_gives_up_after_max_attempts():
 def test_cache_means_second_run_makes_no_llm_calls(tmp_path):
     cache = LabelCache(tmp_path / "t.sqlite")
     llm = FakeLLM([json.dumps({"results": [label("a.com")]})])
-    first = classify_domains(["a.com", "ads.x.com"], cache, llm, blocklist={"x.com"})
+    first = classify_domains(
+        ["a.com", "ads.x.com"], cache, llm, blocklist={"x.com"}, blocklist_mode="shortcut"
+    )
     assert (first.from_llm, first.from_blocklist, first.llm_calls) == (1, 1, 1)
 
     second = classify_domains(["a.com", "ads.x.com"], cache, FakeLLM([]), blocklist={"x.com"})
     assert (second.from_cache, second.llm_calls) == (2, 0)
+
+
+def test_hint_mode_lets_the_llm_overrule_the_blocklist(tmp_path):
+    cache = LabelCache(tmp_path / "t.sqlite")
+    answer = {"results": [label("a.com"), label("cdn.x.com", category="infrastructure")]}
+    llm = FakeLLM([json.dumps(answer)])
+    stats = classify_domains(["a.com", "cdn.x.com"], cache, llm, blocklist={"x.com"})
+    assert (stats.from_blocklist, stats.hinted, stats.from_llm) == (0, 1, 2)
+    prompt = llm.calls[0][-1]["content"]
+    hint = prompt.split("Hint:")[1]
+    assert "cdn.x.com" in hint and "a.com" not in hint.replace("cdn.x.com", "")
+    labels = {lb.domain: lb.category for lb, _ in cache.all()}
+    assert labels["cdn.x.com"] == "infrastructure"  # the LLM's answer wins over the list
+
+
+def test_without_llm_the_blocklist_still_labels(tmp_path):
+    cache = LabelCache(tmp_path / "t.sqlite")
+    stats = classify_domains(["a.com", "ads.x.com"], cache, None, blocklist={"x.com"})
+    assert stats.from_blocklist == 1
+    assert stats.failed == ["a.com"]
 
 
 def test_batches_of_fifty(tmp_path):
