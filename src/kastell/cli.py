@@ -426,7 +426,18 @@ def ask(
     if not s.llm_enabled:
         typer.echo("LLM_ENABLED is false: questions need an LLM.")
         raise typer.Exit(code=1)
-    graph, client = _load_graph(s), _llm_client(s)
+    if benchmark:
+        # The expected answers refer to the synthetic demo graph, not to your own data.
+        import tempfile
+
+        from kastell.graph.nl_questions import benchmark_graph
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            graph = benchmark_graph(Path(tmp))
+        typer.echo("Benchmark on the synthetic demo dataset (your own data is not used).")
+    else:
+        graph = _load_graph(s)
+    client = _llm_client(s)
 
     try:
         if benchmark:
